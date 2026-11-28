@@ -1,7 +1,7 @@
 import React from "react";
 
 // Teaching content for the run page: what a layer is, the six checks a tool has to pass, guided steps and a glossary.
-// Mock examples are names from the lab's invented members (crm, bill, wiki); nothing here is a Ping format, and the
+// Mock examples are names from the lab's invented members (flights, loyalty, status); nothing here is a Ping format, and the
 // behaviour is simulated in this lab until Real asks the gateway named in the OBSRUN_* settings.
 
 export function Intro({ real }) {
@@ -14,7 +14,7 @@ export function Intro({ real }) {
       <p className="gwl__mode" data-testid="gwl-mode">
         {real
           ? <><strong>You are in Real:</strong> the page asks your gateway's aggregate apps (from <code>OBSRUN_GW_*</code> settings) with your agent keys, and shows what the gateway really lists and refuses.</>
-          : <><strong>You are in Mock:</strong> a simulation in this app with three invented members (crm, bill, wiki) and three callers. Nothing leaves this computer. Switch the header to Real to measure a real gateway.</>}
+          : <><strong>You are in Mock:</strong> a simulation in this app with three invented members (flights, loyalty, status) and three callers. Nothing leaves this computer. Switch the header to Real to measure a real gateway.</>}
       </p>
     </section>
   );
@@ -22,11 +22,11 @@ export function Intro({ real }) {
 
 export const CHECKS = [
   { id: "unknown", name: "The tool exists", text: "The name has to match a tool on some member. A made-up name stops here.", mock: "nope__x" },
-  { id: "unreachable", name: "The member is reachable", text: "If the member server is down, its tools drop out, and the member is reported as unreachable, not silently removed.", mock: "make bill unreachable (step 6)" },
-  { id: "upstream-sign-in", name: "The caller has signed in to the member", text: "Some members need each user's own account (per-user upstream). Until this caller signs in there, that member's tools are hidden.", mock: "Guest and the bill member" },
-  { id: "tool-filter", name: "The aggregate's ToolFilter exposes it", text: "A per-member allow-list on the aggregate: which of the member's tools it exposes at all, for everyone.", mock: "wiki__edit_page" },
-  { id: "member-policy", name: "The member's own policy allows this caller", text: "The member server's own rules about who may use which tool. They apply through the aggregate and when the member is used directly.", mock: "Analyst and bill__refund_payment" },
-  { id: "aggregate-cap", name: "The aggregate policy cap allows it", text: "A ceiling set on the aggregate. It can only take away from what a member allows, never add, and it is checked on the list and again at the member hop.", mock: "Operator and crm__export_all" },
+  { id: "unreachable", name: "The member is reachable", text: "If the member server is down, its tools drop out, and the member is reported as unreachable, not silently removed.", mock: "make loyalty unreachable (step 6)" },
+  { id: "upstream-sign-in", name: "The caller has signed in to the member", text: "Some members need each user's own account (per-user upstream). Until this caller signs in there, that member's tools are hidden.", mock: "Kiosk and the loyalty member" },
+  { id: "tool-filter", name: "The aggregate's ToolFilter exposes it", text: "A per-member allow-list on the aggregate: which of the member's tools it exposes at all, for everyone.", mock: "status__amend_status" },
+  { id: "member-policy", name: "The member's own policy allows this caller", text: "The member server's own rules about who may use which tool. They apply through the aggregate and when the member is used directly.", mock: "Traveller and loyalty__transfer_points" },
+  { id: "aggregate-cap", name: "The aggregate policy cap allows it", text: "A ceiling set on the aggregate. It can only take away from what a member allows, never add, and it is checked on the list and again at the member hop.", mock: "Travel agent and flights__export_all_bookings" },
 ];
 
 /** active: the check ids to highlight (the one that stopped the last call), or []. note: one line about the highlight. */
@@ -54,12 +54,12 @@ export function SixChecks({ active = [], note, real }) {
 
 // Guided steps for Mock. Each one sets the controls (and makes a call where it says so) against the default policy.
 export const STEPS = [
-  { id: "guest", title: "Same gateway, a different list", action: { caller: "guest", view: "aggregate" }, notice: "Guest is shown one tool, wiki__search_pages. Nothing in the reply says that crm and bill tools exist. The bill member is marked \"needs the caller's own sign-in\": check 3." },
-  { id: "cap", title: "Call a hidden tool by name", action: { caller: "operator", view: "aggregate", call: "crm__export_all" }, notice: "Refused. The crm member's own policy lets Operator export, but the aggregate cap does not, and the cap only takes away: check 6. The reply is the same \"not available\" a caller gets for any hidden tool." },
-  { id: "filter", title: "A tool the aggregate never exposes", action: { caller: "operator", view: "aggregate", call: "wiki__edit_page" }, notice: "Refused by the ToolFilter (check 4): the aggregate does not expose edit_page for anyone, whatever the member's policy says." },
-  { id: "direct", title: "Use that member directly", action: { caller: "operator", view: "direct", member: "wiki" }, notice: "Used directly, wiki lists edit_page for Operator. The ToolFilter and the cap belong to the aggregate; going around it leaves only the member's own policy. That is why agents should reach members through the aggregate." },
-  { id: "member", title: "The member says no", action: { caller: "analyst", view: "aggregate", call: "bill__refund_payment" }, notice: "Refused by the member's own policy (check 5): bill lets Analyst read invoices and payments but not refund them." },
-  { id: "down", title: "A member goes down", action: { caller: "analyst", view: "aggregate", unreachable: "billing" }, notice: "bill is now reported as unreachable in the Members list, not dropped without a word, and its tools are gone from the list (check 2). Press Reset to bring it back." },
+  { id: "kiosk", title: "Same gateway, a different list", action: { caller: "kiosk", view: "aggregate" }, notice: "Kiosk is shown one tool, status__flight_status. Nothing in the reply says that flights and loyalty tools exist. The loyalty member is marked \"needs the caller's own sign-in\": check 3." },
+  { id: "cap", title: "Call a hidden tool by name", action: { caller: "agent", view: "aggregate", call: "flights__export_all_bookings" }, notice: "Refused. The flights member's own policy lets Travel agent export, but the aggregate cap does not, and the cap only takes away: check 6. The reply is the same \"not available\" a caller gets for any hidden tool." },
+  { id: "filter", title: "A tool the aggregate never exposes", action: { caller: "agent", view: "aggregate", call: "status__amend_status" }, notice: "Refused by the ToolFilter (check 4): the aggregate does not expose amend_status for anyone, whatever the member's policy says." },
+  { id: "direct", title: "Use that member directly", action: { caller: "agent", view: "direct", member: "loyalty" }, notice: "Used directly, loyalty lists transfer_points for Travel agent. The ToolFilter and the cap belong to the aggregate; going around it leaves only the member's own policy. That is why agents should reach members through the aggregate." },
+  { id: "member", title: "The member says no", action: { caller: "traveller", view: "aggregate", call: "loyalty__transfer_points" }, notice: "Refused by the member's own policy (check 5): loyalty lets Traveller read invoices and payments but not refund them." },
+  { id: "down", title: "A member goes down", action: { caller: "traveller", view: "aggregate", unreachable: "loyalty" }, notice: "loyalty is now reported as unreachable in the Members list, not dropped without a word, and its tools are gone from the list (check 2). Press Reset to bring it back." },
 ];
 
 export function TryThis({ onRun, current, disabled }) {

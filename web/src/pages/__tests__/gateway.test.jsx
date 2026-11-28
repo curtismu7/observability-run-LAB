@@ -70,11 +70,11 @@ describe("Entitled listing page (real engine)", () => {
     const user = userEvent.setup();
     await openGateway(user);
     expect(count()).toBe(6);
-    expect(listed()).toEqual(["crm__find_customer", "crm__update_customer", "bill__get_invoice", "bill__list_payments", "bill__refund_payment", "wiki__search_pages"]);
-    await user.selectOptions(screen.getByLabelText("Caller"), "guest");
+    expect(listed()).toEqual(["flights__list_trips", "flights__book_flight", "loyalty__get_balance", "loyalty__list_activity", "loyalty__transfer_points", "status__flight_status"]);
+    await user.selectOptions(screen.getByLabelText("Caller"), "kiosk");
     await waitFor(() => expect(count()).toBe(1));
-    expect(listed()).toEqual(["wiki__search_pages"]);
-    await user.selectOptions(screen.getByLabelText("Caller"), "analyst");
+    expect(listed()).toEqual(["status__flight_status"]);
+    await user.selectOptions(screen.getByLabelText("Caller"), "traveller");
     await waitFor(() => expect(count()).toBe(4));
     expect(screen.getByText(/does not say how many there are/)).toBeInTheDocument();
   });
@@ -82,16 +82,16 @@ describe("Entitled listing page (real engine)", () => {
   it("refuses a tool that is not listed when it is called by name, and allows a listed one (negative control)", async () => {
     const user = userEvent.setup();
     await openGateway(user);
-    const hidden = await callTool(user, "crm__export_all");
+    const hidden = await callTool(user, "flights__export_all_bookings");
     expect(hidden).toHaveAttribute("data-state", "refused");
     expect(hidden).toHaveTextContent("That tool is not available to this caller.");
     expect(hidden).toHaveTextContent(/403/);
     expect(hidden).toHaveTextContent(/the aggregate policy cap does not allow it/);
     expect(hidden).toHaveTextContent(/Demo only/);
-    const unknown = await callTool(user, "crm__no_such_tool");
+    const unknown = await callTool(user, "flights__no_such_tool");
     await waitFor(() => expect(unknown).toHaveTextContent(/no such tool/));
     expect(unknown).toHaveTextContent("That tool is not available to this caller.");
-    const ok = await callTool(user, "crm__update_customer");
+    const ok = await callTool(user, "flights__book_flight");
     await waitFor(() => expect(ok).toHaveAttribute("data-state", "allowed"));
     expect(ok).toHaveTextContent(/nothing was run/);
   });
@@ -100,81 +100,81 @@ describe("Entitled listing page (real engine)", () => {
     const user = userEvent.setup();
     await openGateway(user);
     await user.click(screen.getByRole("button", { name: "One member directly" }));
-    await waitFor(() => expect(listed()).toContain("export_all"));
-    expect(listed()).toEqual(["find_customer", "update_customer", "export_all"]);
-    const r = await callTool(user, "export_all");
+    await waitFor(() => expect(listed()).toContain("export_all_bookings"));
+    expect(listed()).toEqual(["list_trips", "book_flight", "export_all_bookings"]);
+    const r = await callTool(user, "export_all_bookings");
     await waitFor(() => expect(r).toHaveAttribute("data-state", "allowed"));
   });
 
   it("reports an unreachable member instead of dropping it", async () => {
     const user = userEvent.setup();
     await openGateway(user);
-    const crm = screen.getByText("crm", { selector: "legend code" }).closest("fieldset");
-    await user.click(within(crm).getByLabelText("Reachable"));
+    const flights = screen.getByText("flights", { selector: "legend code" }).closest("fieldset");
+    await user.click(within(flights).getByLabelText("Reachable"));
     await waitFor(() => expect(count()).toBe(4));
     const members = screen.getByRole("list", { name: "Member status" });
-    expect(within(members).getByText("crm", { selector: "code" }).closest("li")).toHaveTextContent(/unreachable \(reported, not dropped\)/);
+    expect(within(members).getByText("flights", { selector: "code" }).closest("li")).toHaveTextContent(/unreachable \(reported, not dropped\)/);
     expect(within(members).getAllByRole("listitem")).toHaveLength(3);
   });
 
   it("a member that needs each caller's own sign-in is reported as needing it until the caller is signed in", async () => {
     const user = userEvent.setup();
     await openGateway(user);
-    const wiki = screen.getByText("wiki", { selector: "legend code" }).closest("fieldset");
-    await user.click(within(wiki).getByLabelText(/Needs each caller's own sign-in/));
+    const status = screen.getByText("status", { selector: "legend code" }).closest("fieldset");
+    await user.click(within(status).getByLabelText(/Needs each caller's own sign-in/));
     await waitFor(() => expect(count()).toBe(5));
     const members = screen.getByRole("list", { name: "Member status" });
-    expect(within(members).getByText("wiki", { selector: "code" }).closest("li")).toHaveTextContent(/needs the caller's own sign-in \(reported, not dropped\)/);
-    await user.click(within(wiki).getByLabelText("Operator", { selector: "input" }));
+    expect(within(members).getByText("status", { selector: "code" }).closest("li")).toHaveTextContent(/needs the caller's own sign-in \(reported, not dropped\)/);
+    await user.click(within(status).getByLabelText("Travel agent", { selector: "input" }));
     await waitFor(() => expect(count()).toBe(6));
   });
 
   it("editing a cap box changes the list, and Reset restores the config the server holds", async () => {
     const user = userEvent.setup();
     await openGateway(user);
-    const box = screen.getByLabelText("cap lets Operator use crm__export_all");
+    const box = screen.getByLabelText("cap lets Travel agent use flights__export_all_bookings");
     expect(box).not.toBeChecked();
     await user.click(box);
     await waitFor(() => expect(count()).toBe(7));
-    expect(listed()).toContain("crm__export_all");
-    await user.selectOptions(screen.getByLabelText("Caller"), "guest");
+    expect(listed()).toContain("flights__export_all_bookings");
+    await user.selectOptions(screen.getByLabelText("Caller"), "kiosk");
     await waitFor(() => expect(count()).toBe(1));
     await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Reset" }));
-    await waitFor(() => expect(screen.getByLabelText("Caller")).toHaveValue("operator"));
+    await waitFor(() => expect(screen.getByLabelText("Caller")).toHaveValue("agent"));
     await waitFor(() => expect(count()).toBe(6));
-    expect(screen.getByLabelText("cap lets Operator use crm__export_all")).not.toBeChecked();
+    expect(screen.getByLabelText("cap lets Travel agent use flights__export_all_bookings")).not.toBeChecked();
   });
 
   it("an invalid alias is flagged and not sent; a valid one renames the tools", async () => {
     const user = userEvent.setup();
     await openGateway(user);
-    const wiki = screen.getByText("wiki", { selector: "legend code" }).closest("fieldset");
-    const alias = within(wiki).getByLabelText("Alias");
+    const status = screen.getByText("status", { selector: "legend code" }).closest("fieldset");
+    const alias = within(status).getByLabelText("Alias");
     await user.clear(alias);
     await user.type(alias, "Bad Alias");
     expect(alias).toHaveAttribute("aria-invalid", "true");
-    expect(listed()).toContain("wiki__search_pages");
+    expect(listed()).toContain("status__flight_status");
     await user.clear(alias);
     await user.type(alias, "kb");
-    await waitFor(() => expect(listed()).toContain("kb__search_pages"));
-    expect(listed()).not.toContain("wiki__search_pages");
+    await waitFor(() => expect(listed()).toContain("kb__flight_status"));
+    expect(listed()).not.toContain("status__flight_status");
   });
 
   it("scans the listing as the caller sees it, and says the scan covers only that", async () => {
     const user = userEvent.setup();
     await openGateway(user);
     await user.click(screen.getByRole("button", { name: "One member directly" }));
-    await waitFor(() => expect(listed()).toContain("export_all"));
-    await user.click(screen.getByRole("button", { name: "Scan as Operator" }));
+    await waitFor(() => expect(listed()).toContain("export_all_bookings"));
+    await user.click(screen.getByRole("button", { name: "Scan as Travel agent" }));
     const seen = await screen.findByTestId("gateway-scan");
     expect(within(seen).getByTestId("verdict")).toHaveTextContent("High-severity patterns found");
-    expect(seen).toHaveTextContent(/covers only the 3 tool\(s\) that Operator sees/);
-    await user.selectOptions(screen.getByLabelText("Caller"), "analyst");
-    await waitFor(() => expect(listed()).toEqual(["find_customer"]));
-    await user.click(screen.getByRole("button", { name: "Scan as Analyst" }));
+    expect(seen).toHaveTextContent(/covers only the 3 tool\(s\) that Travel agent sees/);
+    await user.selectOptions(screen.getByLabelText("Caller"), "traveller");
+    await waitFor(() => expect(listed()).toEqual(["list_trips"]));
+    await user.click(screen.getByRole("button", { name: "Scan as Traveller" }));
     const clean = await screen.findByTestId("gateway-scan");
     expect(within(clean).getByTestId("verdict")).toHaveTextContent("No known pattern found");
-    expect(clean).toHaveTextContent(/covers only the 1 tool\(s\) that Analyst sees/);
+    expect(clean).toHaveTextContent(/covers only the 1 tool\(s\) that Traveller sees/);
     expect(clean).toHaveTextContent(/not a clean result for any other caller/);
     expect(within(clean).getByTestId("cannot-catch")).toHaveTextContent(/entitlement-filtered list covers only what that caller sees/);
   });
@@ -185,7 +185,7 @@ describe("Entitled listing page (real engine)", () => {
     expect(screen.getByText(/Not what the caller sees/)).toBeInTheDocument();
     const audit = screen.getByTestId("audit");
     await waitFor(() => expect(within(audit).getAllByRole("row")).toHaveLength(9));
-    expect(within(audit).getByText("crm__export_all").closest("tr")).toHaveAttribute("data-state", "hidden");
+    expect(within(audit).getByText("flights__export_all_bookings").closest("tr")).toHaveAttribute("data-state", "hidden");
     const prov = screen.getByTestId("provenance");
     for (const name of ["AppRef", "Alias", "ToolFilter", "Members"]) expect(within(prov).getByText(name).closest("tr")).toHaveTextContent("console swagger name, 2026-10-31, schema only");
     for (const name of ["aggregate policy cap", "entitlement-aware discovery"]) {
@@ -223,16 +223,16 @@ describe("Diagram: entitled-listing run, on the Entitled listing page", () => {
   it("Reset diagram clears the walk but leaves the policy; Reset restores the policy", async () => {
     const user = userEvent.setup();
     await openGateway(user);
-    await user.click(screen.getByLabelText("cap lets Operator use crm__export_all"));
-    await user.selectOptions(screen.getByLabelText("Caller"), "guest");
-    await waitFor(() => expect(screen.getByTestId("gw-live")).toHaveTextContent(/for Guest through the aggregate: 1 tool/));
+    await user.click(screen.getByLabelText("cap lets Travel agent use flights__export_all_bookings"));
+    await user.selectOptions(screen.getByLabelText("Caller"), "kiosk");
+    await waitFor(() => expect(screen.getByTestId("gw-live")).toHaveTextContent(/for Kiosk through the aggregate: 1 tool/));
     await user.click(screen.getByRole("button", { name: "Simulate" }));
     await user.click(screen.getByRole("button", { name: "Reset diagram" }));
     expect(screen.getByTestId("caption")).toHaveTextContent("Press Simulate");
-    expect(screen.getByLabelText("Caller")).toHaveValue("guest");
+    expect(screen.getByLabelText("Caller")).toHaveValue("kiosk");
     await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Reset" }));
-    await waitFor(() => expect(screen.getByTestId("gw-live")).toHaveTextContent(/for Operator through the aggregate: 6 tool\(s\) listed and 2 hidden/));
-    expect(screen.getByLabelText("cap lets Operator use crm__export_all")).not.toBeChecked();
-    expect(screen.getByLabelText("Caller")).toHaveValue("operator");
+    await waitFor(() => expect(screen.getByTestId("gw-live")).toHaveTextContent(/for Travel agent through the aggregate: 6 tool\(s\) listed and 2 hidden/));
+    expect(screen.getByLabelText("cap lets Travel agent use flights__export_all_bookings")).not.toBeChecked();
+    expect(screen.getByLabelText("Caller")).toHaveValue("agent");
   });
 });

@@ -5,7 +5,7 @@ import GatewayTrace from "../gateway-trace/GatewayTrace.jsx";
 import RunObs, { headOf } from "../components/RunObs.jsx";
 
 // Real mode of the Entitled listing page: the same questions asked of a real gateway's MCP aggregate apps, with the
-// operator's agent keys (server/src/gateway/real.js; keys never reach the browser). Only a name that is NOT in the
+// agent's agent keys (server/src/gateway/real.js; keys never reach the browser). Only a name that is NOT in the
 // caller's listing is ever called from here, to test the refusal. Which check a refusal matches is our reading.
 
 // What a refusal reading highlights in the six checks. "policy" cannot be split: the gateway does not say which policy.

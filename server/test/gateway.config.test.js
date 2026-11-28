@@ -16,11 +16,11 @@ function refused(edit, where, what, why = where) {
   const c = freshConfig(); edit(c);
   assert.throws(() => normalizeConfig(c), (e) => e instanceof ConfigError && e.code === 'bad_config' && e.message.startsWith(`${where}: `) && e.message.includes(what), `${why}: expected "${where}: ...${what}..."`);
 }
-// member 0 (crm) with <count> tools, nothing else naming them, so only the count can be wrong
+// member 0 (flights) with <count> tools, nothing else naming them, so only the count can be wrong
 function withTools(c, count, nameOf = (i) => `t${i}`) {
   c.members[0].tools = Array.from({ length: count }, (_, i) => ({ name: nameOf(i), description: 'x' }));
   c.members[0].toolFilter = []; c.members[0].policy = [];
-  c.cap = c.cap.map((g) => ({ ...g, tools: g.tools.filter((t) => !t.startsWith('crm__')) }));
+  c.cap = c.cap.map((g) => ({ ...g, tools: g.tools.filter((t) => !t.startsWith('flights__')) }));
 }
 
 test('control: the default config and each edited config below are valid until the one change is made', T, () => {
@@ -32,30 +32,30 @@ test('control: the default config and each edited config below are valid until t
 });
 
 test('a duplicate is refused when it is the ONLY thing wrong: tool name, caller id, member id, alias', T, () => {
-  refused((c) => { c.members[0].tools.push({ name: 'find_customer', description: 'again' }); }, 'members[0].tools[3].name', 'duplicate', 'duplicate tool name');
-  refused((c) => { c.callers.push(caller('analyst')); }, 'callers[3].id', 'duplicate', 'duplicate caller id');
-  refused((c) => { c.members.push(member({ id: 'crm', alias: 'other' })); }, 'members[3].id', 'duplicate', 'duplicate member id');
-  refused((c) => { c.members.push(member({ alias: 'crm' })); }, 'members[3].alias', 'duplicate', 'duplicate alias');
+  refused((c) => { c.members[0].tools.push({ name: 'list_trips', description: 'again' }); }, 'members[0].tools[3].name', 'duplicate', 'duplicate tool name');
+  refused((c) => { c.callers.push(caller('traveller')); }, 'callers[3].id', 'duplicate', 'duplicate caller id');
+  refused((c) => { c.members.push(member({ id: 'flights', alias: 'other' })); }, 'members[3].id', 'duplicate', 'duplicate member id');
+  refused((c) => { c.members.push(member({ alias: 'flights' })); }, 'members[3].alias', 'duplicate', 'duplicate alias');
   // controls: the same extra rows with fresh names are accepted
   accepted((c) => { c.members[0].tools.push({ name: 'find_other', description: 'x' }); });
   accepted((c) => { c.members.push(member({ id: 'crm2', alias: 'other' })); });
 });
 
 test('a duplicate inside a name list is refused when it is the ONLY thing wrong: toolFilter, policy, linkedCallers, cap', T, () => {
-  refused((c) => { c.members[0].toolFilter.push('find_customer'); }, 'members[0].toolFilter', 'duplicate', 'toolFilter');
-  refused((c) => { c.members[0].policy[0].tools.push('find_customer'); }, 'members[0].policy[0].tools', 'duplicate', 'policy');
-  refused((c) => { c.members[1].linkedCallers.push('analyst'); }, 'members[1].linkedCallers', 'duplicate', 'linkedCallers');
-  refused((c) => { c.cap[0].tools.push('crm__find_customer'); }, 'cap[0].tools', 'duplicate', 'cap');
+  refused((c) => { c.members[0].toolFilter.push('list_trips'); }, 'members[0].toolFilter', 'duplicate', 'toolFilter');
+  refused((c) => { c.members[0].policy[0].tools.push('list_trips'); }, 'members[0].policy[0].tools', 'duplicate', 'policy');
+  refused((c) => { c.members[1].linkedCallers.push('traveller'); }, 'members[1].linkedCallers', 'duplicate', 'linkedCallers');
+  refused((c) => { c.cap[0].tools.push('flights__list_trips'); }, 'cap[0].tools', 'duplicate', 'cap');
   // controls: a new, different name in each list is accepted
-  accepted((c) => { c.members[0].policy[0].tools.push('update_customer'); });
-  accepted((c) => { c.members[1].linkedCallers.push('guest'); });
-  accepted((c) => { c.cap[0].tools.push('crm__update_customer'); });
+  accepted((c) => { c.members[0].policy[0].tools.push('book_flight'); });
+  accepted((c) => { c.members[1].linkedCallers.push('kiosk'); });
+  accepted((c) => { c.cap[0].tools.push('flights__book_flight'); });
 });
 
 test('an alias with an underscore is refused (it would break the alias__tool split) when it is the ONLY thing wrong', T, () => {
   for (const alias of ['x_y', 'a_', 'x__y', '_x', 'x_']) refused((c) => { c.members.push(member({ alias })); }, 'members[3].alias', 'not allowed', `alias ${alias}`);
   // the cap cannot name such an alias either
-  refused((c) => { c.cap[0].tools.push('x_y__find_customer'); }, 'cap[0].tools', 'not allowed', 'cap name with an underscore alias');
+  refused((c) => { c.cap[0].tools.push('x_y__list_trips'); }, 'cap[0].tools', 'not allowed', 'cap name with an underscore alias');
   // controls: a hyphen is fine, and the split is at the first double underscore
   const cfg = accepted((c) => { c.members.push(member({ alias: 'x-y' })); });
   assert.equal(cfg.members[3].alias, 'x-y');
@@ -66,8 +66,8 @@ test('an alias with an underscore is refused (it would break the alias__tool spl
 test('zero callers and zero members are refused; one of each is accepted', T, () => {
   refused((c) => { c.callers = []; c.members.forEach((m) => { m.linkedCallers = []; m.policy = []; }); c.cap = []; }, 'callers', 'at least one');
   refused((c) => { c.members = []; c.cap = []; }, 'members', 'at least one');
-  accepted((c) => { c.callers = [c.callers[0]]; c.members.forEach((m) => { m.linkedCallers = m.linkedCallers.filter((x) => x === 'analyst'); m.policy = m.policy.filter((g) => g.caller === 'analyst'); }); c.cap = c.cap.filter((g) => g.caller === 'analyst'); });
-  accepted((c) => { c.members = [c.members[2]]; c.cap = c.cap.map((g) => ({ ...g, tools: g.tools.filter((t) => t.startsWith('wiki__')) })); });
+  accepted((c) => { c.callers = [c.callers[0]]; c.members.forEach((m) => { m.linkedCallers = m.linkedCallers.filter((x) => x === 'traveller'); m.policy = m.policy.filter((g) => g.caller === 'traveller'); }); c.cap = c.cap.filter((g) => g.caller === 'traveller'); });
+  accepted((c) => { c.members = [c.members[2]]; c.cap = c.cap.map((g) => ({ ...g, tools: g.tools.filter((t) => t.startsWith('status__')) })); });
 });
 
 test('an unknown field is refused at every level: config, caller, member, tool, grant', T, () => {
@@ -99,7 +99,7 @@ test('count limits, with literal values: callers 8, members 6, tools per member 
   accepted((c) => { moreCallers(c, 5); c.members[1].linkedCallers = c.callers.map((x) => x.id); }); // 8 callers, 8 linked
   refused((c) => { moreCallers(c, 5); c.members[1].linkedCallers = [...c.callers.map((x) => x.id), 'ninth']; }, 'members[1].linkedCallers', 'at most 8');
   accepted((c) => { moreCallers(c, 5); c.cap = c.callers.map((x) => ({ caller: x.id, tools: [] })); });
-  refused((c) => { moreCallers(c, 5); c.cap = [...c.callers.map((x) => ({ caller: x.id, tools: [] })), { caller: 'analyst', tools: [] }]; }, 'cap', 'at most 8');
+  refused((c) => { moreCallers(c, 5); c.cap = [...c.callers.map((x) => ({ caller: x.id, tools: [] })), { caller: 'traveller', tools: [] }]; }, 'cap', 'at most 8');
 });
 
 test('length limits, with literal values: label 40, description 1000, caller id 24, member id 24, alias 16, tool name 64', T, () => {

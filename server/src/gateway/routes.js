@@ -101,7 +101,7 @@ export function createGatewayRouter({ getMode = () => 'mock', env = process.env,
     res.json({ claim: CLAIM, view: p.view, caller: p.caller.id, report, listed: seen });
   }));
 
-  // ---- Real: the same questions asked of a real gateway's MCP aggregate apps, with the operator's agent keys ----
+  // ---- Real: the same questions asked of a real gateway's MCP aggregate apps, with the agent's agent keys ----
   const REAL_CLAIM = Object.freeze({ banner: BANNER, model: 'measured on the gateway named in OBSRUN_GW_URL', live: true });
   const READING = 'Which check a refusal matches is our reading of the gateway\'s message; the gateway does not name the check.';
   const realView = () => {

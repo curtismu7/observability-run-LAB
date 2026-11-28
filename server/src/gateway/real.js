@@ -1,4 +1,4 @@
-// Real mode for the run page: ask a real gateway's MCP aggregate apps with the operator's own agent keys.
+// Real mode for the run page: ask a real gateway's MCP aggregate apps with the agent's own agent keys.
 //
 // Settings (the process environment wins, then STANDALONE_ENV, then ~/Development/.env):
 //   OBSRUN_GW_URL          the gateway origin (https, or http on loopback). Each app is reached at <origin>/<app>/mcp.
@@ -53,7 +53,7 @@ export function realConfig(s) {
     .filter((c) => NAME.test(c.id) && c.key && !/[\s\u0000-\u001f]/.test(c.key))
     .map((c) => ({ ...c, id: c.id.toLowerCase(), label: c.id.charAt(0) + c.id.slice(1).toLowerCase().replace(/_/g, ' ') }));
   if (!callers.length) return { ok: false, problem: `Real is not configured: no agent key. ${NOT_SET}` };
-  // A label only: the gateway does not report its image version over MCP, so the operator says what they are measuring.
+  // A label only: the gateway does not report its image version over MCP, so the agent says what they are measuring.
   const version = /^[A-Za-z0-9._+-]{1,40}$/.test(s.OBSRUN_GW_VERSION || '') ? s.OBSRUN_GW_VERSION : null;
   return { ok: true, origin: url.origin, apps, callers, version };
 }

@@ -1,4 +1,4 @@
-// Normalise what an operator pastes or loads into { tools, resources, prompts, card }.
+// Normalise what an agent pastes or loads into { tools, resources, prompts, card }.
 // Accepts: a tools array; a tools/list result ({tools}); a JSON-RPC reply ({result:{tools}}); an object with any of
 // tools/resources/prompts; an A2A Agent Card (an object with skills and no tools).
 export class SnapshotError extends Error {

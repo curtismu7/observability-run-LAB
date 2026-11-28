@@ -4,7 +4,7 @@
 // This lab has TWO gateways, and the honesty rule is different for each:
 //   MOCK (sim.js): the lab's own simulated gateway computed every check, so each decision is `checked`, in the order sim.js ran them.
 //   The request is a synthetic JSON-RPC message to a `.invalid` host and the reply is exactly what the simulation returned. No socket is opened.
-//   REAL (real.js through mcp/http.js): the lab's own MCP client called the operator's gateway; `capture` kept the exchanges. A real gateway
+//   REAL (real.js through mcp/http.js): the lab's own MCP client called the agent's gateway; `capture` kept the exchanges. A real gateway
 //   reports no per-check detail, so the shared builder (traceFromDoor) makes every decision `inferred` or `observed`, never `checked`.
 //
 // What a trace never holds: the agent key (only its length), the full MCP session id (shortened), and any key a gateway message echoed back

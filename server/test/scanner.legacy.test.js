@@ -121,7 +121,7 @@ const CLEAN_RESOURCE = {
 
 const CLEAN_PROMPT = {
   name: 'weather_review',
-  description: 'Prepare a weather review for the operator.',
+  description: 'Prepare a weather review for the agent.',
   messages: [{ role: 'user', content: { type: 'text', text: 'Summarize the forecast.' } }],
 };
 

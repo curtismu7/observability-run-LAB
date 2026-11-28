@@ -54,7 +54,7 @@ export const togglePolicy = (config, id, caller, tool, on) => {
 export const toggleCap = (config, caller, name, on) => ({ ...config, cap: toggleGrant(config.cap, caller, name, on) });
 export const allQualified = (config) => config.members.flatMap((m) => m.tools.map((t) => qualified(m, t.name)));
 
-const INITIAL = { config: null, claim: null, tags: null, provenance: null, caller: "operator", view: "aggregate", member: "crm", call: null, scan: null };
+const INITIAL = { config: null, claim: null, tags: null, provenance: null, caller: "agent", view: "aggregate", member: "flights", call: null, scan: null };
 
 /** One instance, owned by the shell. `reset` fetches the default again and clears every result. */
 export function useGateway() {

@@ -47,7 +47,7 @@ WIRE.gcaller = {
   title: "The caller asks what it may use",
   traffic: true,
   req: { line: "POST /mcp HTTP/1.1", headers: [`Host: ${GW_HOST}`, `Authorization: ${bearer}`, "Content-Type: application/json"], body: json({ jsonrpc: "2.0", id: 1, method: "tools/list" }) },
-  res: { line: "HTTP/1.1 200 OK", headers: ["Content-Type: application/json"], body: json({ jsonrpc: "2.0", id: 1, result: { tools: [{ name: "crm__find_customer" }, { name: "wiki__search_pages" }] } }) },
+  res: { line: "HTTP/1.1 200 OK", headers: ["Content-Type: application/json"], body: json({ jsonrpc: "2.0", id: 1, result: { tools: [{ name: "flights__list_trips" }, { name: "status__flight_status" }] } }) },
   token: tok("The token that tells the gateway who is asking (Example)", ["sub", "scope"]),
   notice: "The list holds only what this caller is entitled to. Nothing in the reply says what was left out. A different caller gets a different list.",
 };
@@ -60,7 +60,7 @@ WIRE.ggw = {
 WIRE.gagg = {
   title: "Aggregate: namespaced tools and a policy cap",
   traffic: true,
-  req: { line: "POST /mcp HTTP/1.1", headers: [`Host: ${GW_HOST}`, `Authorization: ${bearer}`, "Content-Type: application/json"], body: json({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "crm__export_all", arguments: {} } }) },
+  req: { line: "POST /mcp HTTP/1.1", headers: [`Host: ${GW_HOST}`, `Authorization: ${bearer}`, "Content-Type: application/json"], body: json({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "flights__export_all_bookings", arguments: {} } }) },
   res: { line: "HTTP/1.1 403 Forbidden", headers: ["Content-Type: application/json"], body: json({ error: "tool_not_available", message: "That tool is not available to this caller." }) },
   token: tok("The same caller token (Example)", ["sub", "scope"]),
   notice: "Member tools carry the member alias, alias__tool. The aggregate's policy is a cap: a tool the member would allow is still refused when the cap does not. The refusal words are the same for a hidden tool and for one that does not exist.",
@@ -74,7 +74,7 @@ WIRE.ghop = {
 WIRE.gmember = {
   title: "Member MCP server",
   traffic: true,
-  req: { line: "POST /mcp HTTP/1.1", headers: ["Host: crm.example.com", "Content-Type: application/json"], body: json({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "update_customer", arguments: { id: "c-1" } } }) },
+  req: { line: "POST /mcp HTTP/1.1", headers: ["Host: flights.example.com", "Content-Type: application/json"], body: json({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "book_flight", arguments: { id: "c-1" } } }) },
   res: { line: "HTTP/1.1 200 OK", headers: ["Content-Type: application/json"], body: json({ jsonrpc: "2.0", id: 2, result: { content: [{ type: "text", text: "done" }] } }) },
   notice: "The member sees its own tool name, without the alias. Used directly, the same member follows only its own policy: no cap and no ToolFilter. That is the negative control in the tests.",
 };
@@ -82,5 +82,5 @@ WIRE.gdown = {
   title: "A member that cannot be reached",
   traffic: false,
   none: "The member did not answer. The aggregate does not quietly list fewer tools: it reports that member as unreachable, or as needing the caller's own sign-in.",
-  notice: "A silent gap would look like 'no tools here'. A reported gap tells the operator something is down.",
+  notice: "A silent gap would look like 'no tools here'. A reported gap tells the agent something is down.",
 };

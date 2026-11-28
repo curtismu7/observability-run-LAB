@@ -1,4 +1,4 @@
-// Request guards for a lab that can ask a gateway the operator names (Real mode).
+// Request guards for a lab that can ask a gateway the agent names (Real mode).
 //  1. Bind loopback only, unless OBSRUN_BIND is set (an explicit opt-in).
 //  2. Reject any request whose Host header is not a loopback name (DNS-rebinding guard), unless it is listed in
 //     LAB_ALLOWED_HOSTS or OBSRUN_ALLOWED_HOSTS (family standard, comma separated) or is the OBSRUN_BIND address.
@@ -42,7 +42,7 @@ export function hostCheck(env = process.env) {
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 // Behind the lab-proxy the browser's Origin is the proxy's (https://local.ping-devops.com:8443) while Host is this app's own name.
-// The proxy sets X-Forwarded-Host/-Proto; they are believed only when Host is one of the operator-listed names (loopback does not
+// The proxy sets X-Forwarded-Host/-Proto; they are believed only when Host is one of the agent-listed names (loopback does not
 // count), so a request that did not come through the proxy cannot use them.
 export function sameOriginWrites(env = process.env) {
   const allowed = new Set(allowedHostNames(env));

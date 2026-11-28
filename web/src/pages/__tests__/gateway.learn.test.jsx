@@ -47,30 +47,30 @@ describe("Entitled listing: learning in Mock", () => {
     await step("The member says no", "The member's own policy allows this caller");
   });
 
-  it("guest sees one tool; direct use shows what the aggregate hides; a member that goes down is reported", async () => {
+  it("kiosk sees one tool; direct use shows what the aggregate hides; a member that goes down is reported", async () => {
     const user = userEvent.setup();
     await openPage(user);
     await waitFor(() => expect(screen.getByTestId("listing-count")).toBeInTheDocument());
     const names = () => within(screen.getByRole("list", { name: "Listed tools" })).queryAllByRole("listitem").map((li) => li.querySelector("code").textContent);
     await user.click(screen.getByRole("button", { name: "Same gateway, a different list" }));
-    await waitFor(() => expect(names()).toEqual(["wiki__search_pages"]));
+    await waitFor(() => expect(names()).toEqual(["status__flight_status"]));
     await user.click(screen.getByRole("button", { name: "Use that member directly" }));
-    await waitFor(() => expect(names()).toContain("edit_page"));
+    await waitFor(() => expect(names()).toContain("transfer_points"));
     await user.click(screen.getByRole("button", { name: "A member goes down" }));
-    await waitFor(() => expect(within(screen.getByRole("list", { name: "Member status" })).getByText("bill").closest("li")).toHaveAttribute("data-state", "unreachable"));
+    await waitFor(() => expect(within(screen.getByRole("list", { name: "Member status" })).getByText("loyalty").closest("li")).toHaveAttribute("data-state", "unreachable"));
   });
 });
 
 const REAL_INFO = { source: "real", realAvailable: true, realReason: null };
 const LISTS = {
-  full: { ok: true, tools: [{ name: "crm__find", description: "f" }, { name: "crm__export", description: "e" }, { name: "wiki__search", description: "s" }], ms: 12 },
-  limited: { ok: true, tools: [{ name: "crm__find", description: "f" }], ms: 9 },
+  full: { ok: true, tools: [{ name: "flights__find", description: "f" }, { name: "flights__export", description: "e" }, { name: "status__search", description: "s" }], ms: 12 },
+  limited: { ok: true, tools: [{ name: "flights__find", description: "f" }], ms: 9 },
   none: { ok: false, refusal: { status: 400, message: "request refused by policy", layer: "policy" }, ms: 5 },
 };
 function realServer(overrides = {}) {
   mockServer({
     "GET /api/info": () => REAL_INFO,
-    "GET /api/gateway/real": () => ({ available: true, mode: "real", apps: ["full", "limited", "none"], callers: [{ id: "analyst", label: "Analyst" }], reading: "Which check a refusal matches is our reading of the gateway's message." }),
+    "GET /api/gateway/real": () => ({ available: true, mode: "real", apps: ["full", "limited", "none"], callers: [{ id: "traveller", label: "Traveller" }], reading: "Which check a refusal matches is our reading of the gateway's message." }),
     "POST /api/gateway/real/list": (b) => ({ app: b.app, caller: b.caller, ...LISTS[b.app] }),
     "POST /api/gateway/real/call": (b) => ({ app: b.app, caller: b.caller, tool: b.tool, ok: false, refusal: { status: null, message: `"${b.tool}" is not exposed by this aggregate`, layer: "tool-filter" }, ms: 20 }),
     ...overrides,
@@ -91,22 +91,22 @@ describe("Entitled listing: Real", () => {
 
     await user.click(within(table).getByRole("radio", { name: "limited" }));
     const chips = screen.getByRole("group", { name: "Listed in another app but hidden here" });
-    expect(within(chips).getAllByRole("button").map((b) => b.textContent)).toEqual(["crm__export", "wiki__search"]);
-    await user.click(within(chips).getByRole("button", { name: "crm__export" }));
-    expect(screen.getByLabelText("Tool name")).toHaveValue("crm__export");
+    expect(within(chips).getAllByRole("button").map((b) => b.textContent)).toEqual(["flights__export", "status__search"]);
+    await user.click(within(chips).getByRole("button", { name: "flights__export" }));
+    expect(screen.getByLabelText("Tool name")).toHaveValue("flights__export");
     expect(screen.getByRole("button", { name: "Call" })).toBeDisabled();
     await user.click(screen.getByRole("checkbox", { name: /Send a real tools\/call/ }));
     await user.click(screen.getByRole("button", { name: "Call" }));
     const res = await screen.findByTestId("real-call-result");
     expect(res).toHaveAttribute("data-state", "refused");
     expect(res).toHaveTextContent(/Our reading: matches check 4, the ToolFilter/);
-    expect(sent("POST /api/gateway/real/call")[0].body).toEqual({ app: "limited", caller: "analyst", tool: "crm__export", confirm: true });
+    expect(sent("POST /api/gateway/real/call")[0].body).toEqual({ app: "limited", caller: "traveller", tool: "flights__export", confirm: true });
     expect(active()).toEqual(["The aggregate's ToolFilter exposes it"]);
     expect(sent("POST /api/gateway/list")).toHaveLength(0); // the simulation is not asked in Real
   });
 
-  it("names the gateway version the operator set, or asks for it", async () => {
-    const info = { available: true, mode: "real", apps: ["full"], callers: [{ id: "analyst", label: "Analyst" }], reading: "r" };
+  it("names the gateway version the agent set, or asks for it", async () => {
+    const info = { available: true, mode: "real", apps: ["full"], callers: [{ id: "traveller", label: "Traveller" }], reading: "r" };
     realServer({ "GET /api/gateway/real": () => ({ ...info, version: "v1.261106" }) });
     const user = userEvent.setup();
     await openPage(user);
@@ -115,7 +115,7 @@ describe("Entitled listing: Real", () => {
   });
 
   it("asks for the version when none is set", async () => {
-    realServer({ "GET /api/gateway/real": () => ({ available: true, mode: "real", apps: ["full"], callers: [{ id: "analyst", label: "Analyst" }], reading: "r", version: null }) });
+    realServer({ "GET /api/gateway/real": () => ({ available: true, mode: "real", apps: ["full"], callers: [{ id: "traveller", label: "Traveller" }], reading: "r", version: null }) });
     const user = userEvent.setup();
     await openPage(user);
     expect(await screen.findByTestId("real-note")).toHaveTextContent(/version not set/);

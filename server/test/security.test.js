@@ -19,7 +19,7 @@ test('bind: loopback by default, anything else needs OBSRUN_BIND', () => {
   assert.equal(assertBindAllowed('0.0.0.0', { OBSRUN_BIND: '0.0.0.0' }), '0.0.0.0');
 });
 
-test('Host check: loopback passes, a rebinding name is refused, an operator-listed name passes', async () => {
+test('Host check: loopback passes, a rebinding name is refused, an agent-listed name passes', async () => {
   const mw = hostCheck({});
   assert.equal((await run(mw, { headers: { host: '127.0.0.1:7848' } })).code, 200);
   assert.equal((await run(mw, { headers: { host: 'localhost:7848' } })).code, 200);

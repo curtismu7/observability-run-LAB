@@ -49,25 +49,25 @@ describe("Mock: against the real simulated engine", () => {
     expect(screen.getByTestId("ro-basis")).toHaveTextContent(/None of them was read from a product log/);
     expect(screen.getByTestId("ro-lab-note")).toHaveTextContent(/The scan and the demo audit view are not gateway requests/);
     // a hidden name is refused: the Privilege row is the decision, and the Agent gateway row repeats it as information
-    await callTool(user, "crm__export_all");
-    await waitFor(() => expect(panel()).toHaveTextContent(/asked tools\/call for crm__export_all/));
+    await callTool(user, "flights__export_all_bookings");
+    await waitFor(() => expect(panel()).toHaveTextContent(/asked tools\/call for flights__export_all_bookings/));
     await waitFor(() => expect(rowsOf().map((r) => [r.layer, r.outcome])).toEqual([["agent", "info"], ["privilege", "refused"], ["gateway", "info"]]));
     expect(screen.getByTestId("ro-summary")).toHaveTextContent(/1 refused/);
     // an allowed name passes the entry and the member hop
-    await callTool(user, "crm__update_customer");
+    await callTool(user, "flights__book_flight");
     await waitFor(() => expect(rowsOf().map((r) => [r.layer, r.outcome])).toEqual([["agent", "info"], ["privilege", "allowed"], ["privilege", "allowed"], ["gateway", "info"]]));
     // a changed caller clears the call, and the panel is the new listing's
-    await user.selectOptions(screen.getByLabelText("Caller"), "guest");
-    await waitFor(() => expect(panel()).toHaveTextContent(/Guest asked tools\/list/));
+    await user.selectOptions(screen.getByLabelText("Caller"), "kiosk");
+    await waitFor(() => expect(panel()).toHaveTextContent(/Kiosk asked tools\/list/));
     expect(panel()).not.toHaveTextContent(/tools\/call/);
   });
 
   it("a policy edit after a call clears that call's record: the panel shows the new listing's, never the call's", async () => {
     const user = userEvent.setup();
     await openPage(user);
-    await callTool(user, "crm__update_customer");
-    await waitFor(() => expect(panel()).toHaveTextContent(/asked tools\/call for crm__update_customer/));
-    await user.click(screen.getByLabelText("crm ToolFilter includes update_customer"));
+    await callTool(user, "flights__book_flight");
+    await waitFor(() => expect(panel()).toHaveTextContent(/asked tools\/call for flights__book_flight/));
+    await user.click(screen.getByLabelText("flights ToolFilter includes book_flight"));
     await waitFor(() => expect(panel()).toHaveTextContent(/asked tools\/list/));
     expect(panel()).not.toHaveTextContent(/tools\/call/);
   });
@@ -76,19 +76,19 @@ describe("Mock: against the real simulated engine", () => {
     const user = userEvent.setup();
     await openPage(user);
     await waitFor(() => expect(rowsOf()).toHaveLength(3));
-    await callTool(user, "crm__export_all");
+    await callTool(user, "flights__export_all_bookings");
     await waitFor(() => expect(panel()).toHaveTextContent(/asked tools\/call/));
     const inner = globalThis.fetch;
     let release;
     const hold = new Promise((r) => { release = r; });
     globalThis.fetch = vi.fn(async (u, init) => { if (String(u) === "/api/gateway/list" && "view" in JSON.parse(init.body)) await hold; return inner(u, init); });
-    await user.selectOptions(screen.getByLabelText("Caller"), "analyst");
+    await user.selectOptions(screen.getByLabelText("Caller"), "traveller");
     await waitFor(() => expect(screen.getByTestId("ro-loading")).toBeInTheDocument());
     await new Promise((r) => setTimeout(r, 2500));
     expect(screen.getByTestId("ro-loading")).toBeInTheDocument();
     expect(screen.queryByTestId("run-observability")).toBeNull();
     release();
-    await waitFor(() => expect(panel()).toHaveTextContent(/Analyst asked tools\/list/));
+    await waitFor(() => expect(panel()).toHaveTextContent(/Traveller asked tools\/list/));
     expect(panel()).not.toHaveTextContent(/tools\/call/);
   }, 30000);
 
@@ -96,12 +96,12 @@ describe("Mock: against the real simulated engine", () => {
     const user = userEvent.setup();
     await openPage(user);
     await waitFor(() => expect(rowsOf()).toHaveLength(3));
-    await callTool(user, "crm__export_all");
+    await callTool(user, "flights__export_all_bookings");
     await waitFor(() => expect(panel()).toHaveTextContent(/asked tools\/call/));
     const before = new Set(renders.map((r) => r.runId).filter(Boolean));
     const mark = renders.length;
-    await user.selectOptions(screen.getByLabelText("Caller"), "analyst");
-    await waitFor(() => expect(panel()).toHaveTextContent(/Analyst asked tools\/list/));
+    await user.selectOptions(screen.getByLabelText("Caller"), "traveller");
+    await waitFor(() => expect(panel()).toHaveTextContent(/Traveller asked tools\/list/));
     const shown = renders.slice(mark).filter((r) => !r.loading && r.runId);
     expect(shown.length).toBeGreaterThan(0);
     for (const r of shown) expect(before.has(r.runId), `a render asked for ${r.runId}, which was asked for before the change`).toBe(false);
@@ -111,19 +111,19 @@ describe("Mock: against the real simulated engine", () => {
     const user = userEvent.setup();
     await openPage(user);
     await waitFor(() => expect(rowsOf()).toHaveLength(3));
-    await callTool(user, "crm__export_all");
-    await waitFor(() => expect(panel()).toHaveTextContent(/asked tools\/call for crm__export_all/));
+    await callTool(user, "flights__export_all_bookings");
+    await waitFor(() => expect(panel()).toHaveTextContent(/asked tools\/call for flights__export_all_bookings/));
     const inner = globalThis.fetch;
     let release;
     const hold = new Promise((r) => { release = r; });
     globalThis.fetch = vi.fn(async (u, init) => { if (String(u) === "/api/gateway/call") await hold; return inner(u, init); });
-    await callTool(user, "crm__update_customer");
+    await callTool(user, "flights__book_flight");
     await waitFor(() => expect(screen.getByTestId("ro-loading")).toBeInTheDocument());
     await new Promise((r) => setTimeout(r, 2500));
     expect(screen.getByTestId("ro-loading")).toBeInTheDocument();
-    expect(screen.queryByText(/crm__export_all/, { selector: "td" })).toBeNull();
+    expect(screen.queryByText(/flights__export_all_bookings/, { selector: "td" })).toBeNull();
     release();
-    await waitFor(() => expect(panel()).toHaveTextContent(/asked tools\/call for crm__update_customer/));
+    await waitFor(() => expect(panel()).toHaveTextContent(/asked tools\/call for flights__book_flight/));
   }, 30000);
 
   it("a call the lab did not accept began no run: the panel says so and shows no older record", async () => {
@@ -150,7 +150,7 @@ describe("Mock: against the real simulated engine", () => {
     await waitFor(() => expect(rowsOf()).toHaveLength(3));
     const inner = globalThis.fetch;
     globalThis.fetch = vi.fn(async (u, init) => (String(u) === "/api/gateway/call" ? answer() : inner(u, init)));
-    await callTool(user, "crm__export_all");
+    await callTool(user, "flights__export_all_bookings");
     await waitFor(() => expect(screen.getByTestId("ro-bad")).toBeInTheDocument());
     expect(within(screen.getByTestId("ro-bad")).getByRole("alert")).toHaveTextContent(/did not say which run it was/);
     expect(screen.queryByTestId("ro-loading")).toBeNull();
@@ -175,8 +175,8 @@ describe("Real: faked at the route", () => {
   const rec = (runId, text) => ({ ...realRecord, runId, source: "real", rows: realRecord.rows.map((r) => (r.layer === "gateway" ? { ...r, message: text } : r)) });
   const routes = (extra = {}) => ({
     "GET /api/info": () => ({ source: "real", realAvailable: true, realReason: null }),
-    "GET /api/gateway/real": () => ({ available: true, mode: "real", apps: ["full", "limited"], callers: [{ id: "analyst", label: "Analyst" }], reading: "Which check a refusal matches is our reading." }),
-    "POST /api/gateway/real/list": (b) => ({ app: b.app, caller: b.caller, ok: true, tools: [{ name: "crm__find", description: "f" }], ms: 3, run: { id: b.app === "full" ? "list-bbbbbb-1" : "list-bbbbbb-2" } }),
+    "GET /api/gateway/real": () => ({ available: true, mode: "real", apps: ["full", "limited"], callers: [{ id: "traveller", label: "Traveller" }], reading: "Which check a refusal matches is our reading." }),
+    "POST /api/gateway/real/list": (b) => ({ app: b.app, caller: b.caller, ok: true, tools: [{ name: "flights__find", description: "f" }], ms: 3, run: { id: b.app === "full" ? "list-bbbbbb-1" : "list-bbbbbb-2" } }),
     "POST /api/gateway/real/call": (b) => ({ app: b.app, caller: b.caller, tool: b.tool, ok: false, refusal: { status: null, message: "x", layer: "tool-filter" }, ms: 5, run: { id: "call-bbbbbb-3" } }),
     "GET /api/gateway/run?runId=list-bbbbbb-1": () => ({ record: rec("list-bbbbbb-1", "LISTING OF FULL"), partial: false, notes: [] }),
     "GET /api/gateway/run?runId=list-bbbbbb-2": () => ({ record: rec("list-bbbbbb-2", "LISTING OF LIMITED"), partial: false, notes: [] }),
@@ -191,7 +191,7 @@ describe("Real: faked at the route", () => {
     await waitFor(() => expect(panel()).toHaveTextContent("LISTING OF FULL"));
     expect(screen.getByTestId("ro-lab-note")).toHaveTextContent(/Real is only what the lab received from your gateway/);
     expect(screen.queryByRole("button", { name: /re-read/i })).toBeNull();
-    await user.type(screen.getByLabelText("Tool name"), "crm__export");
+    await user.type(screen.getByLabelText("Tool name"), "flights__export");
     await user.click(screen.getByRole("checkbox", { name: /Send a real tools\/call/ }));
     await user.click(screen.getByRole("button", { name: "Call" }));
     await waitFor(() => expect(panel()).toHaveTextContent("CALL ON FULL"));
@@ -210,7 +210,7 @@ describe("Real: faked at the route", () => {
     await openPage(user);
     await waitFor(() => expect(screen.getByTestId("ro-no-run")).toHaveTextContent(/began no run/));
     expect(screen.queryByTestId("run-observability")).toBeNull();
-    await user.type(screen.getByLabelText("Tool name"), "crm__export");
+    await user.type(screen.getByLabelText("Tool name"), "flights__export");
     await user.click(screen.getByRole("checkbox", { name: /Send a real tools\/call/ }));
     await user.click(screen.getByRole("button", { name: "Call" }));
     await waitFor(() => expect(within(screen.getByTestId("ro-bad")).getByRole("alert")).toHaveTextContent(/did not say which run it was/));
@@ -225,7 +225,7 @@ describe("Real: faked at the route", () => {
     const user = userEvent.setup();
     await openPage(user);
     await waitFor(() => expect(panel()).toHaveTextContent("LISTING OF FULL"));
-    await user.type(screen.getByLabelText("Tool name"), "crm__export");
+    await user.type(screen.getByLabelText("Tool name"), "flights__export");
     await user.click(screen.getByRole("checkbox", { name: /Send a real tools\/call/ }));
     await user.click(screen.getByRole("button", { name: "Call" }));
     await waitFor(() => expect(screen.getByTestId("ro-loading")).toBeInTheDocument());
@@ -245,7 +245,7 @@ describe("Real: faked at the route", () => {
     const user = userEvent.setup();
     await openPage(user);
     await waitFor(() => expect(panel()).toHaveTextContent("LISTING OF FULL"));
-    await user.type(screen.getByLabelText("Tool name"), "crm__export");
+    await user.type(screen.getByLabelText("Tool name"), "flights__export");
     await user.click(screen.getByRole("checkbox", { name: /Send a real tools\/call/ }));
     await user.click(screen.getByRole("button", { name: "Call" }));
     await waitFor(() => expect(screen.getByTestId("ro-loading")).toBeInTheDocument());

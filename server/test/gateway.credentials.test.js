@@ -118,14 +118,14 @@ test('credentialLike: each rule fires on its own shape, and near misses are not 
     'abcdefghij1234567890abcdefghij12', // no capital letter
     'ABCDEFGHIJ1234567890ABCDEFGHIJ12', // no lower-case letter
     'Abcdefghijklmnopqrstuvwxyzabcdef', // no digit
-    'get_customer_billing_statement', 'find_customer', 'Look up one customer by name.', '', 'x',
+    'get_customer_billing_statement', 'list_trips', 'Look up one customer by name.', '', 'x',
   ];
   for (const v of near) assert.equal(credentialLike(v), false, `near miss ${JSON.stringify(v)}`);
   for (const v of [undefined, null, 5, true, {}, [], ['x']]) assert.equal(credentialLike(v), false, 'only text can be a credential');
 });
 
 test('nameOk: a name that fits its pattern is still refused when it looks like a credential', T, () => {
-  assert.equal(nameOk('find_customer', TOOL_NAME), true);
+  assert.equal(nameOk('list_trips', TOOL_NAME), true);
   assert.equal(nameOk('get_customer_billing_statement', TOOL_NAME), true);
   for (const k of ['jwt', 'prefixed', 'akia', 'long']) {
     assert.ok(TOOL_NAME.test(SHAPES[k]), `shape ${k} fits the tool-name pattern, so only the credential check can refuse it`);
@@ -160,7 +160,7 @@ test('every place a credential can be typed refuses it, never echoes it, and acc
   let refused = 0;
   let controls = 0;
   try {
-    const send = (route, config, extra = {}) => app.call('POST', `/api/gateway/${route}`, { caller: 'operator', config, ...extra });
+    const send = (route, config, extra = {}) => app.call('POST', `/api/gateway/${route}`, { caller: 'agent', config, ...extra });
     for (const [place, p] of Object.entries(PLACES)) {
       // negative control: the same edit with a plain value is accepted, so a refusal below is about the value alone
       const ctl = freshConfig(); p.put(ctl, p.fits ? 'plainvalue' : 'plain value');
@@ -182,7 +182,7 @@ test('every place a credential can be typed refuses it, never echoes it, and acc
     // text places: every shape x every route (audit, scan, call and the direct view see the same normalized config)
     for (const v of Object.values(SHAPES)) {
       const c = freshConfig(); PLACES['inputSchema default'].put(c, v);
-      for (const [route, extra] of [['audit', {}], ['scan', {}], ['call', { tool: 'crm__find_customer' }], ['list', { view: 'direct', member: 'crm' }]]) {
+      for (const [route, extra] of [['audit', {}], ['scan', {}], ['call', { tool: 'flights__list_trips' }], ['list', { view: 'direct', member: 'flights' }]]) {
         const r = await send(route, c, extra);
         assert.equal(r.status, 400, `${route} accepted a credential in an inputSchema`);
         assert.ok(!r.text.includes(v), `${route} echoed the value`);
@@ -197,7 +197,7 @@ test('every place a credential can be typed refuses it, never echoes it, and acc
 test('a credential in the call arguments is refused and a plain argument is not (negative control)', T, async () => {
   const app = await startApp({ env: {} });
   try {
-    const call = (args) => app.call('POST', '/api/gateway/call', { caller: 'operator', tool: 'crm__find_customer', arguments: args });
+    const call = (args) => app.call('POST', '/api/gateway/call', { caller: 'agent', tool: 'flights__list_trips', arguments: args });
     assert.equal((await call({ name: 'Ada', nested: { list: ['a', 'b'] } })).status, 200);
     for (const v of Object.values(SHAPES)) {
       for (const args of [{ token: v }, { a: { b: [v] } }, { [v]: 1 }]) {
@@ -208,15 +208,15 @@ test('a credential in the call arguments is refused and a plain argument is not 
     }
     // a credential-shaped tool name in a call is refused and not echoed, on the aggregate and on the direct view
     for (const k of Object.keys(SHAPES)) {
-      for (const body of [{ tool: SHAPES[k] }, { tool: `crm__${SHAPES[k]}` }, { view: 'direct', member: 'crm', tool: SHAPES[k] }]) {
-        const r = await app.call('POST', '/api/gateway/call', { caller: 'operator', ...body });
+      for (const body of [{ tool: SHAPES[k] }, { tool: `flights__${SHAPES[k]}` }, { view: 'direct', member: 'flights', tool: SHAPES[k] }]) {
+        const r = await app.call('POST', '/api/gateway/call', { caller: 'agent', ...body });
         assert.ok(r.status === 400 || r.status === 403, `status ${r.status}`);
         assert.ok(!r.text.includes(SHAPES[k]), 'the tool name was echoed');
       }
     }
     // with no word character in front, the shape is recognised and the call is refused as a bad request
     for (const k of ['jwt', 'prefixed', 'akia', 'long']) {
-      assert.equal((await app.call('POST', '/api/gateway/call', { caller: 'operator', view: 'direct', member: 'crm', tool: SHAPES[k] })).status, 400, `direct ${k}`);
+      assert.equal((await app.call('POST', '/api/gateway/call', { caller: 'agent', view: 'direct', member: 'flights', tool: SHAPES[k] })).status, 400, `direct ${k}`);
     }
   } finally { await app.close(); }
 });
@@ -227,16 +227,16 @@ test('a plain inputSchema with ordinary text is still accepted and comes back un
     const c = freshConfig();
     const schema = { type: 'object', required: ['id'], properties: { id: { type: 'string', description: 'Customer id', default: 'c-001', enum: ['c-001', 'c-002'] }, n: { type: 'integer', minimum: 0 }, tags: { type: 'array', items: { type: 'string' } } } };
     schemaOf(c).inputSchema = schema;
-    const r = await app.call('POST', '/api/gateway/list', { caller: 'operator', config: c });
+    const r = await app.call('POST', '/api/gateway/list', { caller: 'agent', config: c });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json.tools.find((t) => t.name === 'crm__find_customer').inputSchema, schema);
+    assert.deepEqual(r.json.tools.find((t) => t.name === 'flights__list_trips').inputSchema, schema);
   } finally { await app.close(); }
 });
 
 test('hostile inputSchema: too deep, too many values, too long a string or key are refused cleanly; __proto__ is data', T, async () => {
   const app = await startApp({ env: {} });
   try {
-    const post = (config) => app.call('POST', '/api/gateway/list', { caller: 'operator', config });
+    const post = (config) => app.call('POST', '/api/gateway/list', { caller: 'agent', config });
     const nest = (n) => { let o = 'leaf'; for (let i = 0; i < n; i += 1) o = { k: o }; return o; };
     const withSchema = (inputSchema) => { const c = freshConfig(); schemaOf(c).inputSchema = inputSchema; return c; };
     assert.equal((await post(withSchema({ type: 'object', x: nest(BOUNDS.schemaDepth - 3) }))).status, 200, 'control: nesting inside the bound');
@@ -253,7 +253,7 @@ test('hostile inputSchema: too deep, too many values, too long a string or key a
     }
     assert.equal((await post(withSchema({ type: 'object', x: Array.from({ length: BOUNDS.schemaNodes - 10 }, () => 1) }))).status, 200, 'control: many values inside the bound');
     // an own "__proto__" key in the schema is plain data: no prototype write, no crash
-    const body = JSON.stringify({ caller: 'operator', config: freshConfig() }).replace('"inputSchema":{', '"inputSchema":{"__proto__":{"polluted":true},');
+    const body = JSON.stringify({ caller: 'agent', config: freshConfig() }).replace('"inputSchema":{', '"inputSchema":{"__proto__":{"polluted":true},');
     assert.ok(body.includes('"__proto__"'));
     const r = await app.call('POST', '/api/gateway/list', body, { ...raw, raw: true });
     assert.ok(r.status === 200 || r.status === 400, `status ${r.status}`);

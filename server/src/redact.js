@@ -8,7 +8,7 @@ export function scrub(text, secrets = []) {
   return s;
 }
 
-// A server-supplied string shown to the operator: capped, never trusted as markup (the UI renders text nodes only).
+// A server-supplied string shown to the agent: capped, never trusted as markup (the UI renders text nodes only).
 export const clip = (v, n = 300) => String(v ?? '').slice(0, n);
 
 // Same for a JSON value that came from a server (a tool result, a listing): any secret this tool sent it that comes

@@ -8,8 +8,8 @@ import { startApp } from './helpers.js';
 
 const T = { timeout: 60_000 };
 // Fake keys, built from parts so no real-looking secret sits in the source.
-const KEY_A = ['lab', 'analyst', 'key', '0123456789'].join('-');
-const KEY_B = ['lab', 'guest', 'key', '9876543210'].join('-');
+const KEY_A = ['lab', 'traveller', 'key', '0123456789'].join('-');
+const KEY_B = ['lab', 'kiosk', 'key', '9876543210'].join('-');
 
 // Apps: full lists three tools for A and one for B; limited lists one; none refuses at initialize.
 const LISTS = { full: { [KEY_A]: ['crm__find', 'crm__export', 'wiki__search'], [KEY_B]: ['wiki__search'] }, limited: { [KEY_A]: ['crm__find'], [KEY_B]: ['crm__find'] } };
@@ -41,7 +41,7 @@ async function startStub() {
 
 async function withReal(extra, fn) {
   const stub = await startStub();
-  const env = { OBSRUN_GW_URL: `http://127.0.0.1:${stub.port}`, OBSRUN_GW_APPS: 'full,limited,none', OBSRUN_GW_KEY_ANALYST: KEY_A, OBSRUN_GW_KEY_GUEST: KEY_B, ...extra };
+  const env = { OBSRUN_GW_URL: `http://127.0.0.1:${stub.port}`, OBSRUN_GW_APPS: 'full,limited,none', OBSRUN_GW_KEY_TRAVELLER: KEY_A, OBSRUN_GW_KEY_KIOSK: KEY_B, ...extra };
   const app = await startApp({ env });
   try { return await fn(app, stub); } finally { await app.close(); await stub.close(); }
 }
@@ -56,14 +56,14 @@ test('GET /api/gateway/real names apps and callers, never a key', T, async () =>
     assert.equal(r.json.available, true);
     assert.equal(r.json.mode, 'real', 'default: Real when it is configured');
     assert.deepEqual(r.json.apps, ['full', 'limited', 'none']);
-    assert.deepEqual(r.json.callers, [{ id: 'analyst', label: 'Analyst' }, { id: 'guest', label: 'Guest' }]);
+    assert.deepEqual(r.json.callers, [{ id: 'traveller', label: 'Traveller' }, { id: 'kiosk', label: 'Kiosk' }]);
   });
 });
 
 test('Real routes refuse while the header is on Mock, and nothing is sent', T, async () => {
   await withReal({}, async (app, stub) => {
     assert.equal((await mock(app)).status, 200);
-    const r = await app.call('POST', '/api/gateway/real/list', { app: 'full', caller: 'analyst' });
+    const r = await app.call('POST', '/api/gateway/real/list', { app: 'full', caller: 'traveller' });
     assert.equal(r.status, 409);
     assert.equal(r.json.error, 'mock_mode');
     assert.equal(stub.seen.length, 0);
@@ -74,10 +74,10 @@ test('list: each app and caller gets the gateway\'s own listing; a refusal is re
   await withReal({}, async (app) => {
     await real(app);
     const list = async (a, c) => noKeys(await app.call('POST', '/api/gateway/real/list', { app: a, caller: c })).json;
-    assert.deepEqual((await list('full', 'analyst')).tools.map((t) => t.name), ['crm__find', 'crm__export', 'wiki__search']);
-    assert.deepEqual((await list('full', 'guest')).tools.map((t) => t.name), ['wiki__search']);
-    assert.deepEqual((await list('limited', 'analyst')).tools.map((t) => t.name), ['crm__find']);
-    const none = await list('none', 'analyst');
+    assert.deepEqual((await list('full', 'traveller')).tools.map((t) => t.name), ['crm__find', 'crm__export', 'wiki__search']);
+    assert.deepEqual((await list('full', 'kiosk')).tools.map((t) => t.name), ['wiki__search']);
+    assert.deepEqual((await list('limited', 'traveller')).tools.map((t) => t.name), ['crm__find']);
+    const none = await list('none', 'traveller');
     assert.equal(none.ok, false);
     assert.equal(none.refusal.layer, 'policy');
     assert.match(none.reading, /our reading/);
@@ -87,7 +87,7 @@ test('list: each app and caller gets the gateway\'s own listing; a refusal is re
 test('call: a hidden name is sent and its refusal comes back scrubbed of the key', T, async () => {
   await withReal({}, async (app, stub) => {
     await real(app);
-    const r = noKeys(await app.call('POST', '/api/gateway/real/call', { app: 'limited', caller: 'analyst', tool: 'crm__export', confirm: true }));
+    const r = noKeys(await app.call('POST', '/api/gateway/real/call', { app: 'limited', caller: 'traveller', tool: 'crm__export', confirm: true }));
     assert.equal(r.status, 200);
     assert.equal(r.json.ok, false);
     assert.equal(r.json.refusal.layer, 'tool-filter');
@@ -99,15 +99,15 @@ test('call: a hidden name is sent and its refusal comes back scrubbed of the key
 test('call: a listed tool is never sent from this page; confirm, app, caller and name are checked', T, async () => {
   await withReal({}, async (app, stub) => {
     await real(app);
-    const listed = await app.call('POST', '/api/gateway/real/call', { app: 'full', caller: 'analyst', tool: 'crm__find', confirm: true });
+    const listed = await app.call('POST', '/api/gateway/real/call', { app: 'full', caller: 'traveller', tool: 'crm__find', confirm: true });
     assert.equal(listed.status, 409);
     assert.equal(listed.json.error, 'listed_tool');
     assert.ok(!stub.seen.some((s) => s.method === 'tools/call'));
-    assert.equal((await app.call('POST', '/api/gateway/real/call', { app: 'full', caller: 'analyst', tool: 'crm__nope' })).status, 400);
-    assert.equal((await app.call('POST', '/api/gateway/real/call', { app: 'other', caller: 'analyst', tool: 'x', confirm: true })).status, 400);
+    assert.equal((await app.call('POST', '/api/gateway/real/call', { app: 'full', caller: 'traveller', tool: 'crm__nope' })).status, 400);
+    assert.equal((await app.call('POST', '/api/gateway/real/call', { app: 'other', caller: 'traveller', tool: 'x', confirm: true })).status, 400);
     assert.equal((await app.call('POST', '/api/gateway/real/list', { app: 'full', caller: 'nobody' })).status, 400);
-    assert.equal((await app.call('POST', '/api/gateway/real/call', { app: 'full', caller: 'analyst', tool: 'bad name!', confirm: true })).status, 400);
-    assert.equal((await app.call('POST', '/api/gateway/real/list', { app: 'full', caller: 'analyst', extra: 1 })).status, 400);
+    assert.equal((await app.call('POST', '/api/gateway/real/call', { app: 'full', caller: 'traveller', tool: 'bad name!', confirm: true })).status, 400);
+    assert.equal((await app.call('POST', '/api/gateway/real/list', { app: 'full', caller: 'traveller', extra: 1 })).status, 400);
     assert.ok(!stub.seen.some((s) => s.method === 'tools/call'));
   });
 });
@@ -179,7 +179,7 @@ test('readRefusal: fault words are checked first and win over policy wording (A1
   assert.equal(readRefusal({ message: 'request is not allowed' }), 'policy');
 });
 
-test('realConfig carries the operator\'s version label, and drops one that is not a plain label', () => {
+test('realConfig carries the agent\'s version label, and drops one that is not a plain label', () => {
   const base = { OBSRUN_GW_URL: 'https://gw.example.invalid', OBSRUN_GW_APPS: 'a', OBSRUN_GW_KEY_X: 'k' };
   assert.equal(realConfig({ ...base, OBSRUN_GW_VERSION: 'v1.261106' }).version, 'v1.261106');
   assert.equal(realConfig(base).version, null);

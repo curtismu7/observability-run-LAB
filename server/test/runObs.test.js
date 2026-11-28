@@ -20,9 +20,9 @@ const WORDS = /refused|denied|rejected|forbidden|failed|invalid|expired|mismatch
 const LINE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z observability-run-lab decision step=[A-Za-z0-9._:/@-]+ layer=[a-z]+ actor=[A-Za-z0-9._:/@-]+ result=(?:passed|stopped|unclear|no-reply) cause=[A-Za-z0-9._:/@-]+ run=[A-Za-z0-9._:/@-]+$/;
 const PRODUCTS = [...new Set(layerMatchers.map((m) => m.product))];
 const part = (...p) => p.join('');
-const KEY_A = part('lab-analyst-key-', 'qqqqqqqqqq-end');
-const KEY_B = part('lab-guest-key-', 'wwwwwwwwww-end');
-const EV = { layer: 'agent', product: 'p', step: 'ask', outcome: 'info', cause: '-', who: 'analyst', message: 'x' };
+const KEY_A = part('lab-traveller-key-', 'qqqqqqqqqq-end');
+const KEY_B = part('lab-kiosk-key-', 'wwwwwwwwww-end');
+const EV = { layer: 'agent', product: 'p', step: 'ask', outcome: 'info', cause: '-', who: 'traveller', message: 'x' };
 const rows = (rec) => rec.rows.filter((r) => r.origin !== 'not-logged');
 const shape = (rec) => rows(rec).map((r) => [r.layer, r.outcome]);
 // No shared matcher reads a line, in any of the shapes a collector could hand it (the whole line: no field is cut out first).
@@ -57,7 +57,7 @@ const stderrOf = async (fn) => {
 test('Mock listing: the rows are the simulation\'s own, simulated, never logged, one stdout line each, and each row is at its line\'s time', T, async () => {
   const { lines, runLog } = capture();
   await withApp({}, async (app) => {
-    const l = await post(app, 'list', { caller: 'analyst' });
+    const l = await post(app, 'list', { caller: 'traveller' });
     assert.equal(l.status, 200);
     assert.match(l.json.run.id, /^list-[0-9a-f]{6}-\d+$/);
     const r = await record(app, l.json.run.id);
@@ -76,23 +76,23 @@ test('Mock listing: the rows are the simulation\'s own, simulated, never logged,
     lines.forEach((x) => { assert.match(x, LINE); noMatcherReads(x); });
     assert.deepEqual(lines.map((x) => / step=(\S+)/.exec(x)[1]), ['ask', 'list-filter', 'gateway-list']);
     assert.ok(/ result=passed /.test(lines[2]) && /result=unclear/.test(lines[0]) && /result=unclear/.test(lines[1]), 'a listing answer carrying tools is a pass; the filter and the ask are information');
-    assert.ok(!r.text.includes('crm__export_all'), 'the listing record names no tool the caller was not shown');
+    assert.ok(!r.text.includes('flights__export_all_bookings'), 'the listing record names no tool the caller was not shown');
   }, runLog);
 });
 
 test('Mock listing: a member the configuration marks unreachable or needing sign-in is a Resource server row (information), and an empty listing is not a pass', T, async () => {
   await withApp({}, async (app) => {
     const cfg = withCfg((c) => { c.members[0].reachable = false; });
-    const a = await post(app, 'list', { config: cfg, caller: 'operator' });
+    const a = await post(app, 'list', { config: cfg, caller: 'agent' });
     const rec = (await record(app, a.json.run.id)).json.record;
     assert.deepEqual(assertRunObservability(rec), []);
     assert.deepEqual(shape(rec), [['agent', 'info'], ['resource', 'info'], ['privilege', 'info'], ['gateway', 'allowed']]);
-    assert.match(rows(rec)[1].message, /member crm unreachable.*simulated fault, not a policy decision/);
-    const guest = await post(app, 'list', { caller: 'guest' }); // guest has no sign-in to bill (per-user)
-    const g = (await record(app, guest.json.run.id)).json.record;
+    assert.match(rows(rec)[1].message, /member flights unreachable.*simulated fault, not a policy decision/);
+    const kiosk = await post(app, 'list', { caller: 'kiosk' }); // kiosk has no sign-in to loyalty (per-user)
+    const g = (await record(app, kiosk.json.run.id)).json.record;
     assert.ok(rows(g).some((x) => x.layer === 'resource' && /needs each caller's own sign-in/.test(x.message) && x.outcome === 'info'));
     const nothing = withCfg((c) => { for (const m of c.members) m.reachable = false; });
-    const e = await post(app, 'list', { config: nothing, caller: 'operator' });
+    const e = await post(app, 'list', { config: nothing, caller: 'agent' });
     const er = (await record(app, e.json.run.id)).json.record;
     const gw = rows(er).find((x) => x.layer === 'gateway');
     assert.equal(gw.outcome, 'info', 'a listing with no tools is no pass');
@@ -103,16 +103,16 @@ test('Mock listing: a member the configuration marks unreachable or needing sign
 
 const CALLS = [
   // [what, config edit, body, rows (layer, outcome) after the ask, the cause on the privilege / resource / gateway line]
-  ['a tool the ToolFilter does not expose', (c) => { c.members[0].toolFilter = ['find_customer', 'update_customer']; }, { caller: 'operator', tool: 'crm__export_all' }, [['privilege', 'refused'], ['gateway', 'info']], 'tool-filter'],
-  ['a tool the member\'s own policy does not allow', () => {}, { caller: 'analyst', tool: 'crm__update_customer' }, [['privilege', 'refused'], ['gateway', 'info']], 'member-policy'],
-  ['a tool the aggregate cap does not allow', (c) => { c.cap[1].tools = c.cap[1].tools.filter((t) => t !== 'crm__update_customer'); }, { caller: 'operator', tool: 'crm__update_customer' }, [['privilege', 'refused'], ['gateway', 'info']], 'aggregate-cap'],
-  ['a member the configuration marks unreachable', (c) => { c.members[0].reachable = false; }, { caller: 'operator', tool: 'crm__find_customer' }, [['resource', 'info'], ['gateway', 'info']], 'member-down'],
-  ['a member the caller has not signed in to', () => {}, { caller: 'guest', tool: 'bill__get_invoice' }, [['resource', 'info'], ['gateway', 'info']], 'needs-sign-in'],
-  ['a name no member has', () => {}, { caller: 'operator', tool: 'crm__nothing_here' }, [['gateway', 'info']], 'no-such-tool'],
-  ['a tool every check lets through', () => {}, { caller: 'operator', tool: 'crm__update_customer' }, [['privilege', 'allowed'], ['privilege', 'allowed'], ['gateway', 'info']], 'entry-passed'],
-  ['a member used directly, its own policy refusing', () => {}, { caller: 'analyst', view: 'direct', member: 'crm', tool: 'update_customer' }, [['privilege', 'refused'], ['gateway', 'info']], 'member-policy'],
-  ['a member used directly, its own policy allowing', () => {}, { caller: 'operator', view: 'direct', member: 'crm', tool: 'export_all' }, [['privilege', 'allowed'], ['gateway', 'info']], 'member-passed'],
-  ['a name the member used directly does not have', () => {}, { caller: 'operator', view: 'direct', member: 'crm', tool: 'nothing_here' }, [['gateway', 'info']], 'no-such-tool'],
+  ['a tool the ToolFilter does not expose', (c) => { c.members[0].toolFilter = ['list_trips', 'book_flight']; }, { caller: 'agent', tool: 'flights__export_all_bookings' }, [['privilege', 'refused'], ['gateway', 'info']], 'tool-filter'],
+  ['a tool the member\'s own policy does not allow', () => {}, { caller: 'traveller', tool: 'flights__book_flight' }, [['privilege', 'refused'], ['gateway', 'info']], 'member-policy'],
+  ['a tool the aggregate cap does not allow', (c) => { c.cap[1].tools = c.cap[1].tools.filter((t) => t !== 'flights__book_flight'); }, { caller: 'agent', tool: 'flights__book_flight' }, [['privilege', 'refused'], ['gateway', 'info']], 'aggregate-cap'],
+  ['a member the configuration marks unreachable', (c) => { c.members[0].reachable = false; }, { caller: 'agent', tool: 'flights__list_trips' }, [['resource', 'info'], ['gateway', 'info']], 'member-down'],
+  ['a member the caller has not signed in to', () => {}, { caller: 'kiosk', tool: 'loyalty__get_balance' }, [['resource', 'info'], ['gateway', 'info']], 'needs-sign-in'],
+  ['a name no member has', () => {}, { caller: 'agent', tool: 'flights__nothing_here' }, [['gateway', 'info']], 'no-such-tool'],
+  ['a tool every check lets through', () => {}, { caller: 'agent', tool: 'flights__book_flight' }, [['privilege', 'allowed'], ['privilege', 'allowed'], ['gateway', 'info']], 'entry-passed'],
+  ['a member used directly, its own policy refusing', () => {}, { caller: 'traveller', view: 'direct', member: 'flights', tool: 'book_flight' }, [['privilege', 'refused'], ['gateway', 'info']], 'member-policy'],
+  ['a member used directly, its own policy allowing', () => {}, { caller: 'agent', view: 'direct', member: 'flights', tool: 'export_all_bookings' }, [['privilege', 'allowed'], ['gateway', 'info']], 'member-passed'],
+  ['a name the member used directly does not have', () => {}, { caller: 'agent', view: 'direct', member: 'flights', tool: 'nothing_here' }, [['gateway', 'info']], 'no-such-tool'],
 ];
 for (const [what, edit, body, expected, cause] of CALLS) {
   test(`Mock call, ${what}: each step the simulation computed is one row in the layer that decides it, and the answer is information`, T, async () => {
@@ -139,11 +139,11 @@ for (const [what, edit, body, expected, cause] of CALLS) {
 
 test('Mock call: a call the simulation stopped early has no row for a check it never ran, and the privilege layer says why', T, async () => {
   await withApp({}, async (app) => {
-    const r = await post(app, 'call', { caller: 'operator', tool: 'crm__nothing_here' });
+    const r = await post(app, 'call', { caller: 'agent', tool: 'flights__nothing_here' });
     const rec = (await record(app, r.json.run.id)).json.record;
     assert.equal(rec.coverage.privilege, 'not-logged');
     assert.match(rec.reasons.privilege, /stopped before any policy check ran/);
-    const hidden = await post(app, 'call', { caller: 'analyst', tool: 'crm__update_customer' });
+    const hidden = await post(app, 'call', { caller: 'traveller', tool: 'flights__book_flight' });
     const h = (await record(app, hidden.json.run.id)).json.record;
     assert.equal(rows(h).filter((x) => x.layer === 'privilege').length, 1, 'the checks after the first stop were never run, so no row');
     assert.equal(h.coverage.resource, 'not-logged');
@@ -156,9 +156,9 @@ test('a request that fails validation begins no run: no row, no line, `run: null
   const { lines, runLog } = capture();
   await withApp({}, async (app) => {
     const bad = [
-      ['list', { caller: 'nobody' }], ['list', { caller: 'analyst', view: 'sideways' }], ['list', { caller: 'analyst', extra: 1 }], ['list', { caller: 'analyst', config: { schema: 'nope' } }],
-      ['call', { caller: 'operator', tool: 'not a tool name' }], ['call', { caller: 'operator', tool: 'crm__find_customer', arguments: { k: part('sk-', 'live-', 'Abcdefgh1234567890XyZ') } }],
-      ['call', { caller: 'operator', tool: 'crm__find_customer', arguments: [1] }], ['call', { caller: 'ghost', tool: 'crm__find_customer' }],
+      ['list', { caller: 'nobody' }], ['list', { caller: 'traveller', view: 'sideways' }], ['list', { caller: 'traveller', extra: 1 }], ['list', { caller: 'traveller', config: { schema: 'nope' } }],
+      ['call', { caller: 'agent', tool: 'not a tool name' }], ['call', { caller: 'agent', tool: 'flights__list_trips', arguments: { k: part('sk-', 'live-', 'Abcdefgh1234567890XyZ') } }],
+      ['call', { caller: 'agent', tool: 'flights__list_trips', arguments: [1] }], ['call', { caller: 'ghost', tool: 'flights__list_trips' }],
     ];
     for (const [p, body] of bad) {
       const r = await post(app, p, body);
@@ -172,7 +172,7 @@ test('a request that fails validation begins no run: no row, no line, `run: null
     assert.equal(a.status, 400);
     assert.ok(!('run' in a.json));
     // a run that began is the only one the record route finds
-    const ok = await post(app, 'list', { caller: 'analyst' });
+    const ok = await post(app, 'list', { caller: 'traveller' });
     assert.equal((await record(app, ok.json.run.id)).json.record.runId, ok.json.run.id);
     assert.equal(lines.length, 3);
   }, runLog);
@@ -181,8 +181,8 @@ test('a request that fails validation begins no run: no row, no line, `run: null
 test('an audit or a scan is no gateway request: neither writes a line or begins a run', T, async () => {
   const { lines, runLog } = capture();
   await withApp({}, async (app) => {
-    const a = await post(app, 'audit', { caller: 'operator' });
-    const s = await post(app, 'scan', { caller: 'operator' });
+    const a = await post(app, 'audit', { caller: 'agent' });
+    const s = await post(app, 'scan', { caller: 'agent' });
     assert.equal(a.status, 200); assert.equal(s.status, 200);
     assert.ok(!('run' in a.json) && !('run' in s.json));
     assert.equal(lines.length, 0);
@@ -224,7 +224,7 @@ test('the run route: errors are {error, message} JSON, only its own parameter, G
 test('the route branches on the mode explicitly: a mode that is neither Mock nor Real answers a plain note and no record', T, async () => {
   const runs = createRunLog({ write: () => {} });
   const mockId = runs.mock('list', () => [EV]);
-  const begun = runs.begin('list', 'analyst', 'full');
+  const begun = runs.begin('list', 'traveller', 'full');
   await begun.step('tools/list', async () => ({ ok: true, tools: [{}], ms: 1 }));
   begun.end();
   for (const mode of ['live', 'hosted', '', undefined, null, 'Mock', 'REAL']) {
@@ -245,12 +245,12 @@ test('the route branches on the mode explicitly: a mode that is neither Mock nor
 test('the mode is stored on the run: a Mock run is never answered while the header is on Real, and a Real run never while it is on Mock', T, async () => {
   const gw = await fakeGateway();
   try {
-    await withApp({ OBSRUN_GW_URL: gw.url, OBSRUN_GW_APPS: 'full', OBSRUN_GW_KEY_ANALYST: KEY_A }, async (app) => {
+    await withApp({ OBSRUN_GW_URL: gw.url, OBSRUN_GW_APPS: 'full', OBSRUN_GW_KEY_TRAVELLER: KEY_A }, async (app) => {
       assert.equal((await app.call('POST', '/api/mode', { source: 'mock' })).status, 200);
-      const m = await post(app, 'list', { caller: 'analyst' });
+      const m = await post(app, 'list', { caller: 'traveller' });
       assert.equal((await record(app, m.json.run.id)).json.record.source, 'mock');
       assert.equal((await app.call('POST', '/api/mode', { source: 'real' })).status, 200);
-      const r = await post(app, 'real/list', { app: 'full', caller: 'analyst' });
+      const r = await post(app, 'real/list', { app: 'full', caller: 'traveller' });
       assert.equal((await record(app, r.json.run.id)).json.record.source, 'real');
       const mockNow = await record(app, m.json.run.id);
       assert.equal(mockNow.json.record, null, 'a Mock run, asked for while the header is on Real');
@@ -266,7 +266,7 @@ test('the mode is stored on the run: a Mock run is never answered while the head
 
 test('Reset clears the records and ids never repeat; the mode toggle, GET /api/info and the page\'s own routes answer as before', T, async () => {
   await withApp({}, async (app) => {
-    const first = await post(app, 'list', { caller: 'analyst' });
+    const first = await post(app, 'list', { caller: 'traveller' });
     assert.ok((await record(app, first.json.run.id)).json.record);
     const info = (await app.call('GET', '/api/info')).json;
     assert.deepEqual(Object.keys(info).sort(), ['realAvailable', 'realReason', 'source', 'version']);
@@ -275,7 +275,7 @@ test('Reset clears the records and ids never repeat; the mode toggle, GET /api/i
     const gone = await record(app, first.json.run.id);
     assert.equal(gone.json.record, null);
     assert.match(gone.json.message, /Reset clears them/);
-    const second = await post(app, 'list', { caller: 'analyst' });
+    const second = await post(app, 'list', { caller: 'traveller' });
     assert.notEqual(second.json.run.id, first.json.run.id);
     assert.equal((await app.call('POST', '/api/mode', { source: 'real' })).status, 409);
     assert.deepEqual((await app.call('GET', '/api/info')).json, info);
@@ -292,12 +292,12 @@ test('runs are bounded per mode and kind, never evict a run still being made, an
   for (let i = 0; i < KEEP_RUNS + 5; i += 1) log.mock('list', () => [EV]);
   assert.ok(log.get(call), 'listings that are recomputed on every edit never push a call out');
   const newestMock = log.mock('list', () => [EV]);
-  const open = log.begin('list', 'analyst', 'full');
-  for (let i = 0; i < KEEP_RUNS + 3; i += 1) log.begin('list', 'analyst', 'full').end();
+  const open = log.begin('list', 'traveller', 'full');
+  for (let i = 0; i < KEEP_RUNS + 3; i += 1) log.begin('list', 'traveller', 'full').end();
   assert.ok(log.get(open.id), 'a run still being made is never evicted');
   assert.ok(log.get(newestMock) && log.get(call), 'Real runs did not push a Mock run out');
   open.end(); // closed, it is the oldest of the Real listings and the next closed run pushes it out
-  log.begin('list', 'analyst', 'full').end();
+  log.begin('list', 'traveller', 'full').end();
   assert.equal(log.get(open.id), null);
 });
 
@@ -317,7 +317,7 @@ const HOSTILE = [
 ];
 function everyEvent() {
   const out = [];
-  const configs = [freshConfig(), withCfg((c) => { c.members[0].reachable = false; }), withCfg((c) => { c.members[0].toolFilter = ['find_customer']; }), withCfg((c) => { c.cap = []; }), withCfg((c) => { c.members[1].linkedCallers = []; })];
+  const configs = [freshConfig(), withCfg((c) => { c.members[0].reachable = false; }), withCfg((c) => { c.members[0].toolFilter = ['list_trips']; }), withCfg((c) => { c.cap = []; }), withCfg((c) => { c.members[1].linkedCallers = []; })];
   for (const raw of configs) {
     const cfg = normalizeConfig(raw);
     for (const caller of cfg.callers) {
@@ -325,7 +325,7 @@ function everyEvent() {
         for (const member of view === 'direct' ? cfg.members : [null]) {
           const listed = view === 'direct' ? listMember(cfg, member, caller.id) : listAggregate(cfg, caller.id);
           out.push(...mockListEvents({ cfg, caller, view, member, listed }));
-          const names = view === 'direct' ? [...member.tools.map((t) => t.name), 'nothing_here'] : cfg.members.flatMap((m) => m.tools.map((t) => `${m.alias}__${t.name}`)).concat('crm__nothing_here', 'nothing');
+          const names = view === 'direct' ? [...member.tools.map((t) => t.name), 'nothing_here'] : cfg.members.flatMap((m) => m.tools.map((t) => `${m.alias}__${t.name}`)).concat('flights__nothing_here', 'nothing');
           for (const tool of names) {
             const o = view === 'direct' ? callMember(cfg, member, caller.id, tool) : callAggregate(cfg, caller.id, tool);
             out.push(...mockCallEvents({ cfg, caller, view, member, tool, args: {}, out: o }));
@@ -355,7 +355,7 @@ test('every step and cause the lab can write passes the shared matchers, with an
   }
   const at = '2026-11-22T10:00:00.000Z';
   for (const ev of evs) {
-    for (const who of ['analyst', ...HOSTILE]) {
+    for (const who of ['traveller', ...HOSTILE]) {
       const line = decisionLine({ ...ev, who }, at, 'call-065d5b-1');
       assert.match(line, LINE, line);
       assert.ok(!WORDS.test(line), `a matcher word is in: ${line}`);
@@ -378,10 +378,10 @@ test('no row message can reach the panel\'s 300-character cut, even with the lon
   const evs = everyEvent().filter((e) => e.message); // the no-reply line has no row
   assert.ok(evs.length > 100);
   for (const e of evs) assert.ok(e.message.length <= 300, `${e.step}/${e.cause}: ${e.message.length}`);
-  const cfg = normalizeConfig(withCfg((c) => { c.callers[0].label = 'L'.repeat(40); c.members[0].alias = 'm'.repeat(16); c.members[0].reachable = false; c.cap = c.cap.map((g) => ({ ...g, tools: g.tools.map((n) => n.replace(/^crm__/, `${'m'.repeat(16)}__`)) })); }));
+  const cfg = normalizeConfig(withCfg((c) => { c.callers[0].label = 'L'.repeat(40); c.members[0].alias = 'm'.repeat(16); c.members[0].reachable = false; c.cap = c.cap.map((g) => ({ ...g, tools: g.tools.map((n) => n.replace(/^flights__/, `${'m'.repeat(16)}__`)) })); }));
   const caller = cfg.callers[0]; const member = cfg.members[0]; const tool = 'T'.repeat(64);
-  const out = callAggregate(cfg, caller.id, `${member.alias}__find_customer`);
-  for (const e of [...mockCallEvents({ cfg, caller, view: 'aggregate', member: null, tool, args: { a: 1 }, out }), ...mockCallEvents({ cfg, caller, view: 'direct', member, tool, args: {}, out: callMember(cfg, member, caller.id, 'find_customer') }), ...mockListEvents({ cfg, caller, view: 'aggregate', member: null, listed: listAggregate(cfg, caller.id) })]) {
+  const out = callAggregate(cfg, caller.id, `${member.alias}__list_trips`);
+  for (const e of [...mockCallEvents({ cfg, caller, view: 'aggregate', member: null, tool, args: { a: 1 }, out }), ...mockCallEvents({ cfg, caller, view: 'direct', member, tool, args: {}, out: callMember(cfg, member, caller.id, 'list_trips') }), ...mockListEvents({ cfg, caller, view: 'aggregate', member: null, listed: listAggregate(cfg, caller.id) })]) {
     assert.ok(e.message.length <= 300, `${e.step}/${e.cause}: ${e.message.length}`);
   }
   for (const layer of ['key', 'policy', 'tool-filter', 'unreachable', 'unknown', 'other']) {
@@ -392,15 +392,15 @@ test('no row message can reach the panel\'s 300-character cut, even with the lon
 test('a hostile caller label, caller id and tool name reach neither a stdout line nor an unmasked row', T, async () => {
   const { lines, runLog } = capture();
   await withApp({}, async (app) => {
-    const cfg = JSON.parse(JSON.stringify(freshConfig()).replaceAll('"analyst"', '"token-bot"'));
+    const cfg = JSON.parse(JSON.stringify(freshConfig()).replaceAll('"traveller"', '"token-bot"'));
     cfg.callers[0].label = 'a@b.example.com 10.1.2.3';
-    const r = await post(app, 'call', { config: cfg, caller: 'token-bot', tool: 'crm__nothing_here' });
+    const r = await post(app, 'call', { config: cfg, caller: 'token-bot', tool: 'flights__nothing_here' });
     assert.equal(r.status, 403);
     const rec = (await record(app, r.json.run.id)).json.record;
     assert.deepEqual(assertRunObservability(rec), []);
     const text = JSON.stringify(rec);
     assert.ok(!text.includes('a@b.example.com') && !text.includes('10.1.2.3'));
-    assert.ok(lines.length > 0 && lines.every((x) => LINE.test(x) && !WORDS.test(x) && !x.includes('crm__nothing_here') && !x.includes('example.com')));
+    assert.ok(lines.length > 0 && lines.every((x) => LINE.test(x) && !WORDS.test(x) && !x.includes('flights__nothing_here') && !x.includes('example.com')));
     lines.forEach(noMatcherReads);
   }, runLog);
 });
@@ -408,10 +408,10 @@ test('a hostile caller label, caller id and tool name reach neither a stdout lin
 test('the agent\'s arguments are counted, never recorded: a value typed into them is in no row and no line', T, async () => {
   const { lines, runLog } = capture();
   await withApp({}, async (app) => {
-    const r = await post(app, 'call', { caller: 'operator', tool: 'crm__find_customer', arguments: { name: 'Zed Quux', note: 'unique-marker-value' } });
+    const r = await post(app, 'call', { caller: 'agent', tool: 'flights__list_trips', arguments: { name: 'Zed Quux', note: 'unique-marker-value' } });
     const rec = (await record(app, r.json.run.id)).json.record;
     assert.match(rows(rec)[0].message, /with 2 arguments \(the values are never recorded\)/);
-    assert.ok(!JSON.stringify(rec).includes('unique-marker-value') && !lines.join('\n').includes('unique-marker-value') && !lines.join('\n').includes('find_customer'));
+    assert.ok(!JSON.stringify(rec).includes('unique-marker-value') && !lines.join('\n').includes('unique-marker-value') && !lines.join('\n').includes('list_trips'));
   }, runLog);
 });
 
@@ -421,12 +421,12 @@ const baselineOf = (r) => { const { run, runNote, ...rest } = r.json; return { s
 test('a writer that throws never breaks the answer or the run: the answer is the baseline\'s, the run is reachable, one failed line drops one line, and stderr names a code, never the error\'s text', T, async () => {
   const SECRET = part('agent-key-', 'must-not-reach-stderr');
   let ok;
-  await withApp({}, async (app) => { ok = baselineOf(await post(app, 'call', { caller: 'operator', tool: 'crm__update_customer' })); });
+  await withApp({}, async (app) => { ok = baselineOf(await post(app, 'call', { caller: 'agent', tool: 'flights__book_flight' })); });
   const lines = []; let n = 0;
   const flaky = createRunLog({ write: (l) => { n += 1; if (n === 2) { const e = new Error(SECRET); e.code = 'EPIPE'; throw e; } lines.push(l); } });
   const err = await stderrOf(async () => {
     await withApp({}, async (app) => {
-      const r = await post(app, 'call', { caller: 'operator', tool: 'crm__update_customer' });
+      const r = await post(app, 'call', { caller: 'agent', tool: 'flights__book_flight' });
       assert.deepEqual(baselineOf(r), ok, 'the answer is the one a healthy log gives');
       assert.ok(r.json.run.id, 'the run is still named');
       const rec = (await record(app, r.json.run.id)).json.record;
@@ -440,8 +440,8 @@ test('a writer that throws never breaks the answer or the run: the answer is the
   const dead = createRunLog({ write: () => { throw new Error(SECRET); } });
   const err2 = await stderrOf(async () => {
     await withApp({}, async (app) => {
-      assert.deepEqual(baselineOf(await post(app, 'call', { caller: 'operator', tool: 'crm__update_customer' })), ok);
-      const l = await post(app, 'list', { caller: 'analyst' });
+      assert.deepEqual(baselineOf(await post(app, 'call', { caller: 'agent', tool: 'flights__book_flight' })), ok);
+      const l = await post(app, 'list', { caller: 'traveller' });
       assert.ok((await record(app, l.json.run.id)).json.record);
     }, dead);
   });
@@ -452,16 +452,16 @@ test('a writer that throws never breaks the answer or the run: the answer is the
 test('a recorder that throws while building the events leaves the answer as it was, says so in the answer, and keeps the error\'s text out of stderr', T, async () => {
   const SECRET = part('agent-key-', 'must-not-reach-stderr');
   let ok;
-  await withApp({}, async (app) => { ok = baselineOf(await post(app, 'call', { caller: 'analyst', tool: 'crm__export_all' })); });
+  await withApp({}, async (app) => { ok = baselineOf(await post(app, 'call', { caller: 'traveller', tool: 'flights__export_all_bookings' })); });
   const real = createRunLog({ write: () => {} });
   const broken = { ...real, mock: (kind, build) => real.mock(kind, () => { build(); throw new TypeError(SECRET); }) };
   const err = await stderrOf(async () => {
     await withApp({}, async (app) => {
-      const r = await post(app, 'call', { caller: 'analyst', tool: 'crm__export_all' });
+      const r = await post(app, 'call', { caller: 'traveller', tool: 'flights__export_all_bookings' });
       assert.deepEqual(baselineOf(r), ok);
       assert.equal(r.json.run, null);
       assert.match(r.json.runNote, /could not keep a record/);
-      const l = await post(app, 'list', { caller: 'analyst' });
+      const l = await post(app, 'list', { caller: 'traveller' });
       assert.equal(l.status, 200); assert.equal(l.json.run, null);
     }, broken);
   });
@@ -489,8 +489,8 @@ async function fakeGateway() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   g.port = server.address().port; g.url = `http://127.0.0.1:${g.port}`;
   g.close = () => new Promise((r) => { server.closeAllConnections(); server.close(r); });
-  g.script.list = tools(['crm__find_customer', 'wiki__search_pages']);
-  g.script.call = rpcError('"crm__export_all" is not exposed by this aggregate');
+  g.script.list = tools(['flights__list_trips', 'wiki__flight_status']);
+  g.script.call = rpcError('"flights__export_all_bookings" is not exposed by this aggregate');
   return g;
 }
 const tools = (names) => ({ m, json }) => json({ jsonrpc: '2.0', id: m.id, result: { tools: names.map((name) => ({ name, description: 'a tool' })) } });
@@ -503,11 +503,11 @@ async function withGateway(fn, { runLog, gw: tweak } = {}) {
   const gw = await fakeGateway();
   if (tweak) tweak(gw);
   try {
-    await withApp({ OBSRUN_GW_URL: gw.url, OBSRUN_GW_APPS: 'full,limited', OBSRUN_GW_KEY_ANALYST: KEY_A, OBSRUN_GW_KEY_LAB_AGENT: KEY_B }, async (app) => { await app.call('POST', '/api/mode', { source: 'real' }); return fn(app, gw); }, runLog);
+    await withApp({ OBSRUN_GW_URL: gw.url, OBSRUN_GW_APPS: 'full,limited', OBSRUN_GW_KEY_TRAVELLER: KEY_A, OBSRUN_GW_KEY_AGENT: KEY_B }, async (app) => { await app.call('POST', '/api/mode', { source: 'real' }); return fn(app, gw); }, runLog);
   } finally { await gw.close(); }
 }
-const rlist = (app, caller = 'analyst', a = 'full') => post(app, 'real/list', { app: a, caller });
-const rcall = (app, tool = 'crm__export_all', caller = 'analyst', a = 'full') => post(app, 'real/call', { app: a, caller, tool, confirm: true });
+const rlist = (app, caller = 'traveller', a = 'full') => post(app, 'real/list', { app: a, caller });
+const rcall = (app, tool = 'flights__export_all_bookings', caller = 'traveller', a = 'full') => post(app, 'real/call', { app: a, caller, tool, confirm: true });
 
 test('Real listing: one `response` row at the time the lab had the reply, one line, and neither the key nor the gateway address in the record or the line', T, async () => {
   const { lines, runLog } = capture();
@@ -526,7 +526,7 @@ test('Real listing: one `response` row at the time the lab had the reply, one li
     assert.equal(rows(rec)[0].detail.app, 'full');
     assert.equal(lines.length, 1);
     assert.match(lines[0], LINE); noMatcherReads(lines[0]);
-    assert.match(lines[0], / step=gateway-list layer=gateway actor=analyst result=passed cause=tools-listed run=list-/);
+    assert.match(lines[0], / step=gateway-list layer=gateway actor=traveller result=passed cause=tools-listed run=list-/);
     assert.equal(lines[0].split(' ')[0], rows(rec)[0].at, 'row time is the line\'s time');
     assert.ok(Date.parse(rows(rec)[0].at) >= t0 - 5 && Date.parse(rows(rec)[0].at) <= Date.now());
     const everything = `${JSON.stringify(rec)}\n${lines.join('\n')}`;
@@ -581,10 +581,10 @@ test('how each kind of reply is read: only a 403 is refused, a usable 200 allowe
     ['list', rpcError('boom'), 'info', /JSON-RPC error while the lab was opening or making tools\/list, inside a successful HTTP reply/],
     ['list', rpcResult({ tools: [] }), 'info', /no tools/],
     ['list', rawText, 'info', /could not read the gateway's answer/],
-    ['call', rpcError('"crm__export_all" is not exposed by this aggregate'), 'refused', /JSON-RPC error while the lab was opening or making tools\/call for a hidden name.*it matches check 4, the ToolFilter/],
+    ['call', rpcError('"flights__export_all_bookings" is not exposed by this aggregate'), 'refused', /JSON-RPC error while the lab was opening or making tools\/call for a hidden name.*it matches check 4, the ToolFilter/],
     ['call', rpcError('refused by policy'), 'refused', /JSON-RPC error.*it matches check 5 or 6/],
     ['call', rpcError('boom'), 'info', /JSON-RPC error while the lab was opening or making tools\/call for a hidden name, inside a successful HTTP reply/],
-    ['call', rpcResult({ isError: true, content: [{ type: 'text', text: '"crm__export_all" is not exposed by this aggregate' }] }), 'refused', /tool error \(isError\).*it matches check 4, the ToolFilter/],
+    ['call', rpcResult({ isError: true, content: [{ type: 'text', text: '"flights__export_all_bookings" is not exposed by this aggregate' }] }), 'refused', /tool error \(isError\).*it matches check 4, the ToolFilter/],
     ['call', rpcResult({ isError: true, content: [{ type: 'text', text: 'x' }] }), 'info', /tool error \(isError\): that is the tool's own outcome, not a policy stop/],
     ['call', rpcResult({ content: [{ type: 'text', text: 'ran' }] }), 'allowed', /did not refuse tools\/call for a hidden name/],
     ['call', rpcResult({ content: [] }), 'info', /no content/],
@@ -594,7 +594,7 @@ test('how each kind of reply is read: only a 403 is refused, a usable 200 allowe
   for (const [which, script, outcome, words] of cases) {
     await withGateway(async (app, gw) => {
       gw.script[which === 'list' ? 'list' : 'call'] = script;
-      const r = which === 'list' ? await rlist(app) : await rcall(app, 'crm__export_all');
+      const r = which === 'list' ? await rlist(app) : await rcall(app, 'flights__export_all_bookings');
       const rec = (await record(app, r.json.run.id)).json.record;
       assert.deepEqual(assertRunObservability(rec), []);
       const own = rows(rec);
@@ -647,13 +647,13 @@ test('a call that got no reply is no row and no pass: a no-reply line, the recor
 test('an isError reply is refused only when the lab reads its text as a refusal; a JSON-RPC error is refused under the same reading (F2, F3)', () => {
   const isErr = (text) => ({ ok: true, isError: true, text, ms: 3 });
   const rpc = (message) => ({ ok: false, refusal: { status: null, message, layer: readRefusal({ message }) }, ms: 3 });
-  const asRefusal = isErr('"crm__export_all" is not exposed by this aggregate');
+  const asRefusal = isErr('"flights__export_all_bookings" is not exposed by this aggregate');
   assert.equal(replyOf('tools/call', asRefusal, 'full').outcome, 'refused');
   assert.equal(replyOf('tools/call', asRefusal, 'full').cause, 'tool-error-refusal');
   assert.equal(replyOf('tools/call', isErr('the tool ran'), 'full').outcome, 'info');
   assert.equal(replyOf('tools/call', isErr('the tool ran'), 'full').cause, 'tool-error');
-  assert.equal(replyOf('tools/call', rpc('"crm__export_all" is not exposed by this aggregate'), 'full').outcome, 'refused');
-  assert.equal(replyOf('tools/call', rpc('"crm__export_all" is not exposed by this aggregate'), 'full').cause, 'jsonrpc-refusal');
+  assert.equal(replyOf('tools/call', rpc('"flights__export_all_bookings" is not exposed by this aggregate'), 'full').outcome, 'refused');
+  assert.equal(replyOf('tools/call', rpc('"flights__export_all_bookings" is not exposed by this aggregate'), 'full').cause, 'jsonrpc-refusal');
   assert.equal(replyOf('tools/call', rpc('boom'), 'full').outcome, 'info');
   assert.equal(replyOf('tools/call', rpc('boom'), 'full').cause, 'jsonrpc-error');
 });
@@ -663,10 +663,10 @@ test('faults are information even when their words match a refusal check: a time
   const rpc = (message) => ({ ok: false, refusal: { status: null, message, layer: readRefusal({ message }) }, ms: 3 });
   assert.equal(replyOf('tools/call', rpc('request timed out after 15000ms'), 'full').outcome, 'info');
   assert.equal(replyOf('tools/call', rpc('request timed out after 15000ms'), 'full').cause, 'jsonrpc-error');
-  assert.equal(replyOf('tools/call', isErr('member crm unreachable: connection refused'), 'full').outcome, 'info');
-  assert.equal(replyOf('tools/call', isErr('member crm unreachable: connection refused'), 'full').cause, 'tool-error');
-  assert.equal(replyOf('tools/call', rpc('unknown tool crm__export_all'), 'full').outcome, 'info');
-  assert.equal(replyOf('tools/call', rpc('unknown tool crm__export_all'), 'full').cause, 'jsonrpc-error');
+  assert.equal(replyOf('tools/call', isErr('member flights unreachable: connection refused'), 'full').outcome, 'info');
+  assert.equal(replyOf('tools/call', isErr('member flights unreachable: connection refused'), 'full').cause, 'tool-error');
+  assert.equal(replyOf('tools/call', rpc('unknown tool flights__export_all_bookings'), 'full').outcome, 'info');
+  assert.equal(replyOf('tools/call', rpc('unknown tool flights__export_all_bookings'), 'full').cause, 'jsonrpc-error');
   assert.equal(replyOf('tools/call', rpc('refused by policy'), 'full').outcome, 'refused', 'a real policy refusal stays refused');
   assert.equal(replyOf('tools/call', isErr('refused by policy'), 'full').outcome, 'refused', 'a real policy refusal in isError stays refused');
 });
@@ -680,7 +680,7 @@ test('a fault whose text also carries policy words is information, not a refusal
     assert.equal(replyOf('tools/call', rpc(text), 'full').outcome, 'info', `rpc: ${text}`);
     assert.equal(replyOf('tools/call', rpc(text), 'full').cause, 'jsonrpc-error', `rpc: ${text}`);
   }
-  assert.equal(replyOf('tools/call', rpc('"crm__export_all" is not exposed by this aggregate'), 'full').outcome, 'refused', 'a policy wording alone stays refused');
+  assert.equal(replyOf('tools/call', rpc('"flights__export_all_bookings" is not exposed by this aggregate'), 'full').outcome, 'refused', 'a policy wording alone stays refused');
 });
 
 test('a gateway refusal that uses the shared client\'s own "unreachable" words is read as no connection, and is never shown as allowed (documented)', () => {
@@ -696,7 +696,7 @@ test('a gateway refusal that uses the shared client\'s own "unreachable" words i
 
 test('a name in the caller\'s listing is not sent: the run holds the listing and says the call was not sent, and the answer still names the run', T, async () => {
   await withGateway(async (app, gw) => {
-    const r = await rcall(app, 'crm__find_customer');
+    const r = await rcall(app, 'flights__list_trips');
     assert.equal(r.status, 409);
     assert.equal(r.json.error, 'listed_tool');
     const body = (await record(app, r.json.run.id)).json;
@@ -711,8 +711,8 @@ test('Real requests that fail validation begin no run: no line, `run: null`, and
   const { lines, runLog } = capture();
   await withGateway(async (app) => {
     const cases = [
-      rcall(app, 'not a tool', 'analyst'), post(app, 'real/call', { app: 'full', caller: 'analyst', tool: 'crm__export_all' }), post(app, 'real/list', { app: 'nope', caller: 'analyst' }),
-      post(app, 'real/list', { app: 'full', caller: 'ghost' }), post(app, 'real/list', { app: 'full', caller: 'analyst', extra: 1 }),
+      rcall(app, 'not a tool', 'traveller'), post(app, 'real/call', { app: 'full', caller: 'traveller', tool: 'flights__export_all_bookings' }), post(app, 'real/list', { app: 'nope', caller: 'traveller' }),
+      post(app, 'real/list', { app: 'full', caller: 'ghost' }), post(app, 'real/list', { app: 'full', caller: 'traveller', extra: 1 }),
     ];
     for (const r of await Promise.all(cases)) {
       assert.ok(r.status === 400, r.text);
@@ -732,7 +732,7 @@ test('the agent key and the gateway address stay out of every field, however the
   await withGateway(async (app, gw) => {
     gw.script.call = rpcError(`refused for ${KEY_A} at ${gw.url} Bearer ${KEY_A}`);
     gw.script.list = ({ json, m }) => json({ jsonrpc: '2.0', id: m.id, result: { tools: [{ name: `tool_${KEY_A}`, description: gw.url }] } });
-    const r = await rcall(app, 'crm__export_all');
+    const r = await rcall(app, 'flights__export_all_bookings');
     const rec = (await record(app, r.json.run.id)).json.record;
     const everything = `${JSON.stringify(rec)}\n${lines.join('\n')}`;
     assert.ok(!everything.includes(KEY_A) && !everything.includes(KEY_B) && !everything.includes(gw.url) && !everything.includes(String(gw.port)));
@@ -743,11 +743,11 @@ test('the agent key and the gateway address stay out of every field, however the
 test('Real names no correlation id: a key-shaped caller label is written whole, never shortened to a fragment', T, async () => {
   const { lines, runLog } = capture();
   await withGateway(async (app) => {
-    const r = await rlist(app, 'lab_agent');
+    const r = await rlist(app, 'agent');
     assert.equal(r.status, 200);
-    assert.match(lines[0], / actor=lab_agent /);
+    assert.match(lines[0], / actor=agent /);
     const rec = (await record(app, r.json.run.id)).json.record;
-    assert.ok(!JSON.stringify(rec).includes('lab__nt'));
+    assert.ok(!JSON.stringify(rec).includes('ag__nt'));
   }, { runLog });
 });
 
@@ -782,7 +782,7 @@ test(`SERVICE names this lab, and the newest of ${KEEP_RUNS + 3} listings in a r
   assert.equal(SERVICE, 'observability-run-lab');
   await withApp({}, async (app) => {
     let last;
-    for (let i = 0; i < KEEP_RUNS + 3; i += 1) last = await post(app, 'list', { caller: 'analyst' });
+    for (let i = 0; i < KEEP_RUNS + 3; i += 1) last = await post(app, 'list', { caller: 'traveller' });
     assert.ok((await record(app, last.json.run.id)).json.record);
   });
 });
