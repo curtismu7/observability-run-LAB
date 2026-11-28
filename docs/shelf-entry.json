@@ -3,22 +3,21 @@
     {
       "id": "observability-run-lab",
       "name": "Larkspur Air observability run lab",
-      "kind": "Tester",
-      "description": "See how an MCP aggregate lists only the tools each caller may use and refuses the rest by name: six checks, guided steps and a diagram. Mock simulates the Ping release claim (UNVERIFIED on our tenant); Real measures your own gateway's aggregate apps with your agent keys.",
+      "kind": "Demo",
+      "description": "Run a Larkspur Air agent request and read what each layer logged for that one run \u2014 agent, gateway, authorize (policy), resource server \u2014 in one pane: per-layer log lines with decisions (ALLOW / STEP_UP / DENY / INFO), the linked chain and the tokens. Mock simulates the whole run; Real measures your own gateway with your agent keys.",
       "url": "http://localhost:7848",
       "healthPath": "/api/health",
       "composeFile": "observability-run-LAB/docker-compose.yml",
       "composeOverlays": [],
       "pingProducts": [],
-      "notes": "Host-run: npm run build, then npm start (port 7848, loopback only). Docker: HOST_PORT=7848 docker compose up --build -d (publishes 127.0.0.1:7848 only). Mock needs nothing. Real: set OBSRUN_GW_URL, OBSRUN_GW_APPS and OBSRUN_GW_KEY_<NAME> in ~/Development/.env, then use the Real toggle. Fork of mcp-tools-LAB (its Entitled listing page). Catalog id D128 (owner, 2026-11-08). composeFile is relative to the shelf's demo root.",
+      "notes": "Host-run: npm run build, then npm start (port 7848, loopback only). Docker: HOST_PORT=7848 docker compose up --build -d (publishes 127.0.0.1:7848 only). Mock needs nothing. Real: set OBSRUN_GW_URL, OBSRUN_GW_APPS and OBSRUN_GW_KEY_<NAME>, then use the Real toggle. Fork of aggregate-entitlement-LAB (its entitled-listing engine), refocused on per-layer observability. Catalog id D128 (owner, 2026-11-28). composeFile is relative to the shelf's demo root.",
       "repo": "https://github.com/curtismu7/observability-run-LAB",
       "catalogId": "D128",
       "alsoCatalogIds": [],
       "tags": [
-        "mcp",
-        "mcp-security",
-        "pingone-privilege",
+        "observability",
         "agent-gateway",
+        "airline",
         "simulated",
         "real"
       ]
