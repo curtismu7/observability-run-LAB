@@ -13,9 +13,10 @@ import {
 } from "../lib/gateway.js";
 import "./Gateway.css";
 
-// Entitled listing and aggregate cap, a Ping release claim (2026-11-02), listing and cap measured on gateway v1.261106 (2026-11-08), access by caller measured per aggregate (2026-11-09), per-tool filtering per caller UNVERIFIED on our tenant. Mock: a simulation in
-// this process; every result comes from the server's /api/gateway routes (the engine), not from text in this file. Real
-// (header toggle): GatewayReal asks a real gateway's aggregate apps. The teaching sections are in GatewayLearn.jsx.
+// The observability run page: send a traveller request (chip or free text) and the evidence pane shows what each layer
+// logged for that run. Mock: a simulation in this process; every result comes from the server's /api/gateway routes (the
+// engine), not from text in this file. Real (header toggle): GatewayReal asks the gateway named in the OBSRUN_* settings.
+// The teaching sections are in GatewayLearn.jsx.
 
 function AliasField({ value, taken, onCommit, label }) {
   const [draft, setDraft] = useState(value);
@@ -81,7 +82,7 @@ export default function Gateway({ gw, modeSource = "mock", theme }) {
   if (real) {
     return (
       <>
-        <h2><span className="step-num" aria-hidden="true">1</span>Entitled listing: each caller sees only its own tools</h2>
+        <h2><span className="step-num" aria-hidden="true">1</span>The run: send a traveller request, read what each layer logged</h2>
         <Intro real />
         <SixChecks real active={REAL_LAYERS[realLayer] || []} note={realLayer ? (realLayer === "policy" ? "Highlighted: the last refusal matches a policy check. The gateway's message does not say whether it was the member's policy or the aggregate cap." : realLayer === "key" ? "The last refusal came before any check: the agent key was not accepted." : "Highlighted: the check the last refusal matches (our reading of the gateway's message).") : null} />
         <GatewayReal onLayer={setRealLayer} />
@@ -138,8 +139,8 @@ export default function Gateway({ gw, modeSource = "mock", theme }) {
   ].filter(Boolean);
   return (
     <>
-      <h2><span className="step-num" aria-hidden="true">1</span>Entitled listing: each caller sees only its own tools</h2>
-      <p className="lede"><strong>{BANNER}.</strong> Mock simulates it in this process; nothing leaves this computer. Start with "Try this", or pick a caller and call a tool you were not shown.</p>
+      <h2><span className="step-num" aria-hidden="true">1</span>The run: send a traveller request, read what each layer logged</h2>
+      <p className="lede"><strong>{BANNER}.</strong> Mock simulates the whole run in this process; nothing leaves this computer. Start with "Try this", or pick a caller and call a tool you were not shown.</p>
       <Intro real={false} />
       <SixChecks active={stopped ? [stopped] : []} note={stopped ? `Highlighted: the check that stopped ${state.call.name}.` : state.call?.ok ? `${state.call.name} passed all six checks.` : null} />
       <TryThis onRun={runStep} current={tryStep} disabled={busy} />

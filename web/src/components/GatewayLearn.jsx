@@ -1,16 +1,16 @@
 import React from "react";
 
-// Teaching content for the Entitled listing page: what an MCP aggregate is, the six checks a tool has to pass, guided
-// steps and a glossary. Mock examples are names from the lab's invented members (crm, bill, wiki); nothing here is a
-// Ping format, and the behaviour is a Ping release claim (2026-11-02), listing and cap measured on gateway v1.261106 (2026-11-08), access by caller measured per aggregate (2026-11-09), per-tool filtering per caller UNVERIFIED on our tenant until Real measures it.
+// Teaching content for the run page: what a layer is, the six checks a tool has to pass, guided steps and a glossary.
+// Mock examples are names from the lab's invented members (crm, bill, wiki); nothing here is a Ping format, and the
+// behaviour is simulated in this lab until Real asks the gateway named in the OBSRUN_* settings.
 
 export function Intro({ real }) {
   return (
     <section className="card gwl__intro" aria-labelledby="gwl-what">
       <h3 id="gwl-what">What this page shows</h3>
-      <p>An <strong>MCP aggregate</strong> is one gateway app that puts several MCP servers (its <em>members</em>) behind a single URL. An agent connects once and gets every member's tools, each renamed <code>alias__tool</code> so two members can both have a <code>search</code>.</p>
-      <p><strong>The problem:</strong> without a filter, every agent that connects sees every tool from every member, including tools it may never use, such as <code>export_all</code> or <code>refund_payment</code>. Just seeing a tool is a risk: the model may try it, a prompt injection can name it, and the list tells an attacker what is there.</p>
-      <p><strong>The claim:</strong> the gateway answers <code>tools/list</code> with only the tools this caller is entitled to (entitlement-aware discovery), and refuses a hidden tool when it is called by name anyway. The reply never says how many tools were left out.</p>
+      <p>When an agent acts for a Larkspur Air traveller, one request crosses four layers that each keep their own log: the <strong>agent</strong> decides, the <strong>agent gateway</strong> forwards, <strong>authorize</strong> (policy) decides, and the <strong>resource server</strong> answers. Through a gateway the members' tools are named <code>alias__tool</code>.</p>
+      <p><strong>The problem:</strong> those logs live in different consoles. After one run, nobody can say in one place what each layer decided or why — and a decision that cannot be traced cannot be trusted.</p>
+      <p><strong>What this lab shows:</strong> one run, one pane. The evidence pane lists every layer's log entries for the request you just sent, each with its decision (ALLOW, STEP_UP, DENY or INFO), its raw line and its time; an INFO row is never shown as a pass, and nothing is shown as logged when it was simulated.</p>
       <p className="gwl__mode" data-testid="gwl-mode">
         {real
           ? <><strong>You are in Real:</strong> the page asks your gateway's aggregate apps (from <code>OBSRUN_GW_*</code> settings) with your agent keys, and shows what the gateway really lists and refuses.</>
