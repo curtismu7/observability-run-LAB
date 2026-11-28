@@ -9,7 +9,7 @@ A standalone Demo-tier lab, airline-themed (Larkspur Air persona, no real tenant
 - New repo `curtismu7/observability-run-LAB`, Demo tier, port **7848**, Mock + Real.
 - Mock: simulated agent run; the lab's own mock computes each layer's log lines, decisions and tokens (labelled simulated).
 - Real: when PingOne env settings are configured (worker client, agent gateway URL/audience/scope), the run goes through the real gateway and the pane shows the real per-layer records with the lab's honesty rules (information is not a pass; nothing invented).
-- One screen: left = agent column (chips + free text + Send), right = evidence pane with tabs (Logs, Chain, Tokens). Same visual language as the family (shell bar, simulation banner, cards).
+- One screen: left = agent column (guided chips + a free-text tool call box + Call), right = evidence pane with the per-layer log table, chain and tokens. (Amended 2026-11-28 during the build: the request surface is the tool call, not a chat box — the run's evidence is per-tool-call either way.) Same visual language as the family (shell bar, simulation banner, cards).
 
 ## Acceptance criteria (runnable checks)
 1. `GET /api/health` returns `demo-health/1`.

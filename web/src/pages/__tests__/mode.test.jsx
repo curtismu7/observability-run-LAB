@@ -89,6 +89,10 @@ describe("shell bar (STANDALONE-UI-PATTERNS.md sections 1 and 2)", () => {
     expect(bar.querySelector('.shell-nav a[aria-current="page"]')).toHaveTextContent("Run");
     expect(bar.querySelector("[data-testid=top-menu]")).toHaveClass("shell-right");
     const main = screen.getByRole("main");
+    // rule 2 (owner 2026-11-28): the shared mode modal sits between the shell bar and <main> on open
+    expect(bar.nextElementSibling).toHaveClass("mode-modal-backdrop");
+    fireEvent.click(screen.getByRole("button", { name: /continue|got it|ok/i }));
+    await waitFor(() => expect(document.querySelector(".mode-modal-backdrop")).toBeNull());
     expect(bar.nextElementSibling).toBe(main);
     expect(main.firstElementChild).toBe(screen.getByTestId("release-banner"));
     fireEvent.click(screen.getByRole("link", { name: "Limits" }));

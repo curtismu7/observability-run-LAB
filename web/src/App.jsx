@@ -9,9 +9,15 @@ import Stories from "./pages/Stories.jsx";
 import Limits from "./pages/Limits.jsx";
 import Gateway from "./pages/Gateway.jsx";
 import ReleaseBanner from "./components/ReleaseBanner.jsx";
+import ModeModal from "./mode-modal/ModeModal.jsx";
 import { useGateway } from "./lib/gateway.js";
 import { CustomerProvider, useCustomer } from "./customer/CustomerConfig.jsx";
 import { PresentBar, PresentProvider, usePresent } from "./present/PresentMode.jsx";
+
+const MODE_LINES = {
+  mock: "Everything on this page is simulated: the Larkspur Air run, its per-layer log lines, decisions and tokens are computed by this app's mock in this process. No tenant, no network, no credentials. Real asks the gateway named in the OBSRUN_GW_* settings, owner-run.",
+  real: "Calls go to the gateway set by OBSRUN_GW_URL with your agent keys; the listing, the refusal words and the per-layer record are what it returns. The callers, the airline words and the run-observability pane are still this lab's; layers the gateway does not report are labelled, never invented.",
+};
 
 const PAGES = [["gateway", "Run"], ["stories", "Stories"], ["limits", "Limits"]];
 const store = {
@@ -79,6 +85,7 @@ function Shell() {
           <VerifyMark id="observability-run-lab" />
         </TopMenu>
       </header>
+      <ModeModal mode={source === "real" ? "real" : "mock"} lines={MODE_LINES} storageKey="observability-run-mode" />
       <main className="page" id="main" tabIndex={-1}>
         <ReleaseBanner source={source} />
         {modeNote && <p className="notice" role="status" data-testid="mode-note">{modeNote}</p>}
