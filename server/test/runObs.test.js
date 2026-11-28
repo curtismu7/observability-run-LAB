@@ -17,7 +17,7 @@ import { startApp } from './helpers.js';
 const T = { timeout: 60_000 };
 const NO_ENV = { STANDALONE_ENV: '/nonexistent/none.env' }; // the shared settings file is read live by real.js: never the owner's
 const WORDS = /refused|denied|rejected|forbidden|failed|invalid|expired|mismatch|token|audience|scope|served|unauthori[sz]ed|insufficient|not allowed/i;
-const LINE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z aggregate-entitlement-lab decision step=[A-Za-z0-9._:/@-]+ layer=[a-z]+ actor=[A-Za-z0-9._:/@-]+ result=(?:passed|stopped|unclear|no-reply) cause=[A-Za-z0-9._:/@-]+ run=[A-Za-z0-9._:/@-]+$/;
+const LINE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z observability-run-lab decision step=[A-Za-z0-9._:/@-]+ layer=[a-z]+ actor=[A-Za-z0-9._:/@-]+ result=(?:passed|stopped|unclear|no-reply) cause=[A-Za-z0-9._:/@-]+ run=[A-Za-z0-9._:/@-]+$/;
 const PRODUCTS = [...new Set(layerMatchers.map((m) => m.product))];
 const part = (...p) => p.join('');
 const KEY_A = part('lab-analyst-key-', 'qqqqqqqqqq-end');
@@ -245,7 +245,7 @@ test('the route branches on the mode explicitly: a mode that is neither Mock nor
 test('the mode is stored on the run: a Mock run is never answered while the header is on Real, and a Real run never while it is on Mock', T, async () => {
   const gw = await fakeGateway();
   try {
-    await withApp({ AGG_ENT_GW_URL: gw.url, AGG_ENT_GW_APPS: 'full', AGG_ENT_GW_KEY_ANALYST: KEY_A }, async (app) => {
+    await withApp({ OBSRUN_GW_URL: gw.url, OBSRUN_GW_APPS: 'full', OBSRUN_GW_KEY_ANALYST: KEY_A }, async (app) => {
       assert.equal((await app.call('POST', '/api/mode', { source: 'mock' })).status, 200);
       const m = await post(app, 'list', { caller: 'analyst' });
       assert.equal((await record(app, m.json.run.id)).json.record.source, 'mock');
@@ -503,7 +503,7 @@ async function withGateway(fn, { runLog, gw: tweak } = {}) {
   const gw = await fakeGateway();
   if (tweak) tweak(gw);
   try {
-    await withApp({ AGG_ENT_GW_URL: gw.url, AGG_ENT_GW_APPS: 'full,limited', AGG_ENT_GW_KEY_ANALYST: KEY_A, AGG_ENT_GW_KEY_LAB_AGENT: KEY_B }, async (app) => { await app.call('POST', '/api/mode', { source: 'real' }); return fn(app, gw); }, runLog);
+    await withApp({ OBSRUN_GW_URL: gw.url, OBSRUN_GW_APPS: 'full,limited', OBSRUN_GW_KEY_ANALYST: KEY_A, OBSRUN_GW_KEY_LAB_AGENT: KEY_B }, async (app) => { await app.call('POST', '/api/mode', { source: 'real' }); return fn(app, gw); }, runLog);
   } finally { await gw.close(); }
 }
 const rlist = (app, caller = 'analyst', a = 'full') => post(app, 'real/list', { app: a, caller });
@@ -779,7 +779,7 @@ test('the README states the number of runs the code keeps', () => {
 });
 
 test(`SERVICE names this lab, and the newest of ${KEEP_RUNS + 3} listings in a row is still reachable`, T, async () => {
-  assert.equal(SERVICE, 'aggregate-entitlement-lab');
+  assert.equal(SERVICE, 'observability-run-lab');
   await withApp({}, async (app) => {
     let last;
     for (let i = 0; i < KEEP_RUNS + 3; i += 1) last = await post(app, 'list', { caller: 'analyst' });

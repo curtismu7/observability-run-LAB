@@ -1,5 +1,5 @@
 {
-  "name": "@aggregate-entitlement/web",
+  "name": "@observability-run/web",
   "private": true,
   "type": "module",
   "scripts": {

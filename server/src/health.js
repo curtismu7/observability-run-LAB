@@ -7,7 +7,7 @@ import { allPassed, needsSetup, runChecks as defaultChecks } from './doctor.js';
 import { readSettings, realConfig } from './gateway/real.js';
 
 const { version } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-const DEMO = { id: 'aggregate-entitlement', name: 'Aggregate entitlement lab', version };
+const DEMO = { id: 'observability-run', name: 'Larkspur Air observability run lab', version };
 
 export function createHealth({ runChecks = defaultChecks, env = process.env, now = () => new Date(), intervalMs = 60_000 } = {}) {
   let last = { state: 'unknown', at: null };

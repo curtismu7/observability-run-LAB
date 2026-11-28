@@ -1,4 +1,4 @@
-// Real mode of the entitled-listing page, against a stub gateway on a loopback test port. The stub copies the caller's
+// Real mode of the run page, against a stub gateway on a loopback test port. The stub copies the caller's
 // key into its refusal text on purpose, so these tests prove the key never reaches a response.
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -41,7 +41,7 @@ async function startStub() {
 
 async function withReal(extra, fn) {
   const stub = await startStub();
-  const env = { AGG_ENT_GW_URL: `http://127.0.0.1:${stub.port}`, AGG_ENT_GW_APPS: 'full,limited,none', AGG_ENT_GW_KEY_ANALYST: KEY_A, AGG_ENT_GW_KEY_GUEST: KEY_B, ...extra };
+  const env = { OBSRUN_GW_URL: `http://127.0.0.1:${stub.port}`, OBSRUN_GW_APPS: 'full,limited,none', OBSRUN_GW_KEY_ANALYST: KEY_A, OBSRUN_GW_KEY_GUEST: KEY_B, ...extra };
   const app = await startApp({ env });
   try { return await fn(app, stub); } finally { await app.close(); await stub.close(); }
 }
@@ -117,12 +117,12 @@ test('not configured: Real says why, the switch is refused with 409, the default
   try {
     const r = await app.call('GET', '/api/gateway/real');
     assert.equal(r.json.available, false);
-    assert.match(r.json.problem, /AGG_ENT_GW_URL/);
+    assert.match(r.json.problem, /OBSRUN_GW_URL/);
     const info = await app.call('GET', '/api/info');
     assert.deepEqual(Object.keys(info.json).sort().filter((k) => k !== 'version'), ['realAvailable', 'realReason', 'source']);
     assert.equal(info.json.source, 'mock');
     assert.equal(info.json.realAvailable, false);
-    assert.match(info.json.realReason, /AGG_ENT_GW_URL/);
+    assert.match(info.json.realReason, /OBSRUN_GW_URL/);
     const sw = await real(app);
     assert.equal(sw.status, 409);
     assert.equal(sw.json.source, 'mock');
@@ -160,10 +160,10 @@ test('Reset (rule 3) puts the mode back to the default and asks the gateway noth
 });
 
 test('realConfig and readRefusal', () => {
-  assert.equal(realConfig({ AGG_ENT_GW_URL: 'http://gw.example.invalid', AGG_ENT_GW_APPS: 'a', AGG_ENT_GW_KEY_X: 'k' }).ok, false);
-  assert.equal(realConfig({ AGG_ENT_GW_URL: 'https://gw.example.invalid', AGG_ENT_GW_APPS: 'A B', AGG_ENT_GW_KEY_X: 'k' }).ok, false);
-  assert.equal(realConfig({ AGG_ENT_GW_URL: 'https://gw.example.invalid', AGG_ENT_GW_APPS: 'a', AGG_ENT_GW_KEY_X: 'has space' }).ok, false);
-  assert.equal(realConfig({ AGG_ENT_GW_URL: 'https://gw.example.invalid/x/y', AGG_ENT_GW_APPS: 'a,b', AGG_ENT_GW_KEY_X: 'k' }).origin, 'https://gw.example.invalid');
+  assert.equal(realConfig({ OBSRUN_GW_URL: 'http://gw.example.invalid', OBSRUN_GW_APPS: 'a', OBSRUN_GW_KEY_X: 'k' }).ok, false);
+  assert.equal(realConfig({ OBSRUN_GW_URL: 'https://gw.example.invalid', OBSRUN_GW_APPS: 'A B', OBSRUN_GW_KEY_X: 'k' }).ok, false);
+  assert.equal(realConfig({ OBSRUN_GW_URL: 'https://gw.example.invalid', OBSRUN_GW_APPS: 'a', OBSRUN_GW_KEY_X: 'has space' }).ok, false);
+  assert.equal(realConfig({ OBSRUN_GW_URL: 'https://gw.example.invalid/x/y', OBSRUN_GW_APPS: 'a,b', OBSRUN_GW_KEY_X: 'k' }).origin, 'https://gw.example.invalid');
   assert.equal(readRefusal({ httpStatus: 401, message: 'MCP HTTP 401' }), 'key');
   assert.equal(readRefusal({ message: '"t" is not exposed by this aggregate' }), 'tool-filter');
   assert.equal(readRefusal({ httpStatus: 400, message: 'request refused by policy' }), 'policy');
@@ -180,9 +180,9 @@ test('readRefusal: fault words are checked first and win over policy wording (A1
 });
 
 test('realConfig carries the operator\'s version label, and drops one that is not a plain label', () => {
-  const base = { AGG_ENT_GW_URL: 'https://gw.example.invalid', AGG_ENT_GW_APPS: 'a', AGG_ENT_GW_KEY_X: 'k' };
-  assert.equal(realConfig({ ...base, AGG_ENT_GW_VERSION: 'v1.261106' }).version, 'v1.261106');
+  const base = { OBSRUN_GW_URL: 'https://gw.example.invalid', OBSRUN_GW_APPS: 'a', OBSRUN_GW_KEY_X: 'k' };
+  assert.equal(realConfig({ ...base, OBSRUN_GW_VERSION: 'v1.261106' }).version, 'v1.261106');
   assert.equal(realConfig(base).version, null);
-  assert.equal(realConfig({ ...base, AGG_ENT_GW_VERSION: '<img src=x onerror=1>' }).version, null);
-  assert.equal(realConfig({ ...base, AGG_ENT_GW_VERSION: 'v'.repeat(41) }).version, null);
+  assert.equal(realConfig({ ...base, OBSRUN_GW_VERSION: '<img src=x onerror=1>' }).version, null);
+  assert.equal(realConfig({ ...base, OBSRUN_GW_VERSION: 'v'.repeat(41) }).version, null);
 });

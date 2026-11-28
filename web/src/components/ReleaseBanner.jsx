@@ -9,7 +9,7 @@ export default function ReleaseBanner({ source }) {
   return (
     <p className="release-banner" role="note" data-testid="release-banner">
       <span className="release-banner__claim">{BANNER}.</span>{" "}
-      Entitled listing and the aggregate cap are a Ping release claim: Mock simulates them, and Real measures what your gateway actually does. Mode: {mode}.
+      The run and its per-layer records are simulated in this lab: Mock computes them in this process, Real asks your own gateway. Mode: {mode}.
     </p>
   );
 }

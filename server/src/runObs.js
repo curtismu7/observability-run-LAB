@@ -15,7 +15,7 @@
 // information in the Agent gateway layer. In Real the gateway's reply is all the lab holds, so it is the Agent gateway row, and the lab's reading of which check a refusal
 // matches is words on that row, never a Privilege row.
 //
-// Stdout line: `<iso> aggregate-entitlement-lab decision step=<step> layer=<layer> actor=<who> result=<passed|stopped|unclear|no-reply> cause=<cause> run=<id>`, one per row,
+// Stdout line: `<iso> observability-run-lab decision step=<step> layer=<layer> actor=<who> result=<passed|stopped|unclear|no-reply> cause=<cause> run=<id>`, one per row,
 // stamped with the row's own time. The family's matchers read words such as refused, denied, rejected, forbidden, failed, invalid, expired, mismatch, token, audience,
 // scope and served, so steps and causes come from the tables below and use none of them, and the one typed field (the caller) has them replaced. A line never holds a key, a tool
 // name or a gateway address. A test runs every line kind through the shared classify() for every product.
@@ -23,7 +23,7 @@ import crypto from 'node:crypto';
 import { createMasker, createRunObservability, LAYERS } from './runObservability.js';
 import { readRefusal } from './gateway/real.js';
 
-export const SERVICE = 'aggregate-entitlement-lab';
+export const SERVICE = 'observability-run-lab';
 export const KEEP_RUNS = 12; // closed runs kept, per mode and per kind: a listing that is recomputed on every edit never pushes a call out
 export const NO_RUN_BEGAN = 'This request began no run, so nothing was recorded.';
 export const RECORDER_DOWN = 'The lab could not keep a record of this run (the server log says why).';

@@ -14,7 +14,7 @@ import { bearerForDisplay, mockTrace, traceFromDoor } from '../gatewayTrace.js';
 import { scrubJson } from '../redact.js';
 
 // ---- Mock -----------------------------------------------------------------------------------------------------------------------------
-const MOCK_HOST = 'https://gateway.aggregate-lab.invalid';
+const MOCK_HOST = 'https://gateway.observability-run-lab.invalid';
 // The six checks of the page, numbered as it numbers them (check 1 is "the tool exists": see the call trace).
 const CHECK = {
   unreachable: 'The member is reachable',

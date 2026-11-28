@@ -13,7 +13,7 @@ export function Intro({ real }) {
       <p><strong>The claim:</strong> the gateway answers <code>tools/list</code> with only the tools this caller is entitled to (entitlement-aware discovery), and refuses a hidden tool when it is called by name anyway. The reply never says how many tools were left out.</p>
       <p className="gwl__mode" data-testid="gwl-mode">
         {real
-          ? <><strong>You are in Real:</strong> the page asks your gateway's aggregate apps (from <code>AGG_ENT_GW_*</code> settings) with your agent keys, and shows what the gateway really lists and refuses.</>
+          ? <><strong>You are in Real:</strong> the page asks your gateway's aggregate apps (from <code>OBSRUN_GW_*</code> settings) with your agent keys, and shows what the gateway really lists and refuses.</>
           : <><strong>You are in Mock:</strong> a simulation in this app with three invented members (crm, bill, wiki) and three callers. Nothing leaves this computer. Switch the header to Real to measure a real gateway.</>}
       </p>
     </section>
@@ -88,7 +88,7 @@ export function RealTryThis() {
         <li>Look at the comparison: the same key gets a different list from each aggregate app.</li>
         <li>Pick the app with the fewest tools, then click a name under "Listed in another app but hidden here". Tick the box and call it. The gateway should refuse it, and the six checks show which check the refusal matches.</li>
         <li>An app that refuses at the first request ("refused by policy") is a policy decision for this key on the whole app, before any tool is listed.</li>
-        <li>If you have a second agent key, add it as another <code>AGG_ENT_GW_KEY_&lt;NAME&gt;</code> and switch the caller to see a different entitlement.</li>
+        <li>If you have a second agent key, add it as another <code>OBSRUN_GW_KEY_&lt;NAME&gt;</code> and switch the caller to see a different entitlement.</li>
       </ol>
     </section>
   );

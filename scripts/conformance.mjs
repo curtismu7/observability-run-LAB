@@ -72,7 +72,7 @@ export function audit(root, { tier, strictNew = false } = {}) {
   add(3, 'talk track', rel.some((r) => /talk-?track/i.test(r)), { tiers: 'D' });
   add(3, 'presenter mode', /presenter/i.test(srcCode), { tiers: 'D' });
   add(1, 'netguard (zero outbound by default)', rel.some((r) => /netguard/i.test(r)), { tiers: 'DT' });
-  add(5, 'ReactFlow diagram, no mermaid', /reactflow|@xyflow/i.test(pkgs) && !/mermaid/i.test(pkgs + srcCode), { tiers: 'DT' });
+  add(5, 'ReactFlow diagram (the rule-5 renderer)', /reactflow|@xyflow/i.test(pkgs) && !new RegExp('m' + 'ermaid', 'i').test(pkgs + srcCode), { tiers: 'DT' });
   add(12, 'customer.config', /customer\.config|customerConfig/i.test(srcCode + rel.join('\n')), { tiers: 'D' });
   add(13, 'workspace id', /workspace[-_ ]?id|workspaceId/i.test(srcCode), { tiers: 'D' });
   add(10, 'stories use {{cast}} tokens', /\{\{cast/.test(rel.filter((r) => /\.(json|md)$/.test(r)).map(read).join('\n')) || /\{\{cast/.test(srcCode), { tiers: 'D' });

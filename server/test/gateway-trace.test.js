@@ -33,7 +33,7 @@ test('mock tools/list trace: every caller and view passes assertTrace, every dec
       assert.deepEqual(assertTrace(t), [], `${callerId} ${view} ${member?.id}`);
       assert.equal(t.source, 'mock');
       assert.ok(t.decisions.every((d) => d.basis === 'checked'));
-      assert.match(t.request.url, /^https:\/\/gateway\.aggregate-lab\.invalid\//);
+      assert.match(t.request.url, /^https:\/\/gateway\.observability-run-lab\.invalid\//);
       assert.deepEqual(t.response.body.tools, listed.tools, 'the body is exactly what the simulation returned');
       assert.equal(t.request.body.method, 'tools/list');
     }
@@ -163,7 +163,7 @@ async function startStub() {
 }
 async function withReal(fn, extra = {}) {
   const stub = await startStub();
-  const env = { AGG_ENT_GW_URL: `http://127.0.0.1:${stub.port}`, AGG_ENT_GW_APPS: 'full,limited,stream,forbid', AGG_ENT_GW_KEY_ANALYST: KEY_A, AGG_ENT_GW_KEY_GUEST: KEY_B, AGG_ENT_GW_KEY_STRANGER: KEY_BAD, ...extra };
+  const env = { OBSRUN_GW_URL: `http://127.0.0.1:${stub.port}`, OBSRUN_GW_APPS: 'full,limited,stream,forbid', OBSRUN_GW_KEY_ANALYST: KEY_A, OBSRUN_GW_KEY_GUEST: KEY_B, OBSRUN_GW_KEY_STRANGER: KEY_BAD, ...extra };
   const app = await startApp({ env });
   try {
     await app.call('POST', '/api/mode', { source: 'real' });
@@ -248,7 +248,7 @@ test('real, gateway not reachable: a trace with the request and no response, obs
   const stub = await startStub();
   const port = stub.port;
   await stub.close(); // nothing listens on this port any more
-  const app = await startApp({ env: { AGG_ENT_GW_URL: `http://127.0.0.1:${port}`, AGG_ENT_GW_APPS: 'full', AGG_ENT_GW_KEY_ANALYST: KEY_A } });
+  const app = await startApp({ env: { OBSRUN_GW_URL: `http://127.0.0.1:${port}`, OBSRUN_GW_APPS: 'full', OBSRUN_GW_KEY_ANALYST: KEY_A } });
   try {
     await app.call('POST', '/api/mode', { source: 'real' });
     const r = noSecrets(await list(app, 'full', 'analyst'));

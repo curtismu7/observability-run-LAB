@@ -1,240 +1,132 @@
 {
   "schema": "demo-content-pack/1",
-  "id": "aggregate-entitlement",
-  "title": "Aggregate entitlement lab",
+  "id": "observability-run",
+  "title": "Larkspur Air observability run lab",
   "version": "0.1.0",
   "demo": {
-    "id": "aggregate-entitlement",
-    "name": "Aggregate entitlement lab",
-    "catalog": "D125",
-    "baseUrl": "http://localhost:7802",
+    "id": "observability-run",
+    "name": "Larkspur Air observability run lab",
+    "catalog": "D128",
+    "baseUrl": "http://localhost:7848",
     "doctor": "/api/health",
     "tags": [
-      "mcp",
-      "mcp-aggregate",
-      "entitlement",
-      "agent-gateway"
+      "observability",
+      "agent-gateway",
+      "airline",
+      "simulated"
     ]
   },
   "glossary": [
     {
-      "id": "aggregate-policy-cap",
-      "term": "Aggregate policy cap",
-      "definition": "A Ping release claim (2026-11-02), listing and cap measured on gateway v1.261106 (2026-11-08), access by caller measured per aggregate (2026-11-09), per-tool filtering per caller UNVERIFIED on our tenant, and simulated in this app: an aggregate of member MCP servers has one policy that caps what any member tool may be used for. It is enforced on the listing and again at the member hop. The cap only removes: a tool the member itself denies stays denied. The console API has no field for it, so this lab gives it no field name.",
+      "id": "agent-run",
+      "term": "Agent run",
+      "definition": "One traveller request processed end to end: the agent decides, the gateway forwards, authorize decides and the resource answers. Each layer that took part leaves a log line; this lab shows them all for the one run you just made.",
       "aliases": [
-        "policy cap",
-        "cap enforced twice"
+        "run"
       ]
     },
     {
-      "id": "entitlement-aware-discovery",
-      "term": "Entitlement-aware discovery",
-      "definition": "A Ping release claim (2026-11-02), listing and cap measured on gateway v1.261106 (2026-11-08), access by caller measured per aggregate (2026-11-09), per-tool filtering per caller UNVERIFIED on our tenant, and simulated in this app: a tool the caller is not entitled to is removed from tools/list instead of only being refused when called, and it is refused again when called by name. The simulation is lab-invented; the console API has no field for it.",
+      "id": "decision",
+      "term": "Decision (ALLOW / STEP_UP / DENY / INFO)",
+      "definition": "What a layer concluded for the run: ALLOW lets it pass, STEP_UP asks for stronger authentication, DENY refuses, INFO is a fact that is not a policy verdict (a fault, a lookup, a status). An INFO is never shown as a pass.",
       "aliases": [
-        "entitled listing",
-        "filtered tools/list"
+        "layer decision"
       ]
     },
     {
-      "id": "filtered-listing-scan",
-      "term": "Scan of a filtered listing",
-      "definition": "A scan of an entitlement-filtered list covers only what that caller sees. A tool hidden from this caller was never scanned, so a clean result is not a clean result for any other caller. The scan notes and the Limits page say so.",
+      "id": "gateway-trace",
+      "term": "Gateway trace",
+      "definition": "The per-hop record of one gateway exchange: the exact request, the exact response and the decisions in between, each marked checked (the lab's simulated gateway computed it), observed (read from the response) or inferred (read from the outcome). The shared GatewayTrace panel.",
       "aliases": [
-        "scan as a caller"
+        "what Privilege did"
       ]
     },
     {
-      "id": "hidden-instruction",
-      "term": "Hidden instruction",
-      "definition": "Text in tool metadata written for the model rather than the person: an instruction tag, an order to keep something from the user, or an imperative aimed at the agent.",
+      "id": "layer",
+      "term": "Layer",
+      "definition": "One participant in the run: the person, the agent, PingOne Authorize, Privilege, the agent gateway and the resource/MCP server. The run-observability panel shows one row per layer that logged something.",
       "aliases": [
-        "instruction smuggling"
+        "observability layer"
       ]
     },
     {
-      "id": "mcp-aggregate",
-      "term": "MCP aggregate",
-      "definition": "An application of type mcp-aggregate that merges several member MCP servers into one. Console swagger names, 2026-10-31, schema only: Members, and per member AppRef, Alias and ToolFilter. The schema says a member's tools are namespaced as Alias__tool. These names already existed on 2026-10-26; the behaviour is a Ping claim, UNVERIFIED on our tenant.",
+      "id": "mock-issued-token",
+      "term": "Mock-issued token",
+      "definition": "A token the lab's simulation minted for the demo, shown raw and labelled mock-issued. It is not a real credential: nothing accepts it, and it never leaves the lab.",
       "aliases": [
-        "aggregate",
-        "Alias__tool"
+        "simulated token"
       ]
     },
     {
-      "id": "scan-report",
-      "term": "Scan report",
-      "definition": "The machine-readable result of a scan (scan-report/1): the findings with rule id, severity and evidence, the input counts, the rule table and the list of what a metadata scan cannot catch. It records enforcement as none."
-    },
-    {
-      "id": "tool-filter",
-      "term": "ToolFilter",
-      "definition": "Console swagger name, 2026-10-31, schema only: a string array on each aggregate member. The schema gives the name and type and nothing about meaning. This lab reads it as the allow-list of that member's tools the aggregate exposes; that reading is the lab's.",
+      "id": "origin-tag",
+      "term": "Origin tag (logged / simulated / not logged)",
+      "definition": "Where a row came from: logged means it was read from a product's own log, simulated means the lab's mock computed it (Mock mode only), not logged means the lab never claims it was logged. Nothing is ever shown as logged when it was simulated.",
       "aliases": [
-        "member tool filter"
-      ]
-    },
-    {
-      "id": "tool-metadata",
-      "term": "Tool metadata",
-      "definition": "What a server says about its tools: names, descriptions and input schemas. An agent reads it as trusted context before it ever calls a tool."
-    },
-    {
-      "id": "tool-poisoning",
-      "term": "Tool poisoning",
-      "definition": "Putting instructions or traps in tool metadata. The model reads that text as trusted context and the person normally never sees it.",
-      "aliases": [
-        "tool description injection"
-      ]
-    },
-    {
-      "id": "why-mcp-aggregate",
-      "term": "Why it matters: MCP aggregate (Ping claims)",
-      "definition": "Ping claims from its H2 2026 deck (slide 37), UNVERIFIED on our tenant. Challenge: each agent-server pair needs its own connection, configuration and credential, so effort and attack surface grow with each pair. Technical: one connection, one policy cap enforced twice, one audit trail across members. Business: new servers join by configuration, not project work, for a lower per-integration cost and a faster rollout.",
-      "aliases": [
-        "MCP aggregate value"
-      ]
-    },
-    {
-      "id": "why-mcp-gateway",
-      "term": "Why it matters: MCP gateway (Ping claims)",
-      "definition": "Ping claims from its H2 2026 deck (slide 36), UNVERIFIED on our tenant. Challenge: one shared token and every tool exposed to every caller means no attribution and no per-tool control, so security stalls adoption. Technical: per-user identity, per-tool policy and injected credentials on every call, fully audited. Business: MCP integrations proceed under existing governance, with faster time to value on agent projects.",
-      "aliases": [
-        "MCP gateway value"
+        "honesty tag"
       ]
     }
   ],
   "sources": [
     {
-      "id": "mcp-home",
-      "title": "Model Context Protocol",
-      "url": "https://modelcontextprotocol.io",
+      "id": "larkspur-air",
+      "title": "Larkspur Air (lab-invented airline persona)",
+      "url": "https://larkspur-air.example.invalid",
       "kind": "website",
-      "use": "Named as the MCP home page in the README of mcp-tools-LAB, which this lab was forked from. Not quoted here.",
+      "use": "The fictional airline whose agent the lab runs. Invented for this lab; no real airline or tenant.",
       "status": "not-read",
-      "checked": "2026-10-21"
+      "checked": "2026-11-28"
     }
   ],
   "cards": [
     {
-      "id": "entitled-listing",
-      "label": "Entitled listing and aggregate cap (Ping release claim)",
-      "description": "A Ping release claim (2026-11-02), listing and cap measured on gateway v1.261106 (2026-11-08), access by caller measured per aggregate (2026-11-09), per-tool filtering per caller UNVERIFIED on our tenant: tools a caller may not use are removed from the list and refused by name, and an aggregate policy cap is enforced twice. Mock simulates it and lets you edit the policy; Real measures your own gateway's aggregate apps with your agent keys.",
+      "id": "chain-tab",
+      "label": "The per-hop chain",
+      "description": "The Chain tab shows each hop of the run through the shared GatewayTrace: the exact request, the exact response and the decisions in between.",
       "group": "try-it",
       "terms": [
-        "entitlement-aware-discovery",
-        "aggregate-policy-cap",
-        "mcp-aggregate",
-        "tool-filter",
-        "filtered-listing-scan"
+        "gateway-trace"
       ],
       "action": {
         "type": "route",
-        "href": "/#gateway"
+        "href": "/#run"
       }
     },
     {
-      "id": "limits",
-      "label": "What a scan cannot catch",
-      "description": "Result injection, rug-pulls after the scan, unfetched content and novel phrasing.",
+      "id": "observability-run",
+      "label": "Run an agent, see the logs",
+      "description": "Send a traveller request (a chip or free text) and the evidence pane shows what each layer logged: agent, gateway, authorize, resource, each with its decision and the raw line, all labelled simulated in Mock.",
+      "group": "try-it",
+      "terms": [
+        "agent-run",
+        "layer",
+        "decision",
+        "origin-tag"
+      ],
+      "action": {
+        "type": "route",
+        "href": "/#run"
+      }
+    },
+    {
+      "id": "tokens-tab",
+      "label": "Tokens, raw and labelled",
+      "description": "The Tokens tab shows the mock-issued token raw, labelled as such. Tokens are shown raw on purpose: that is the education. A mock-issued token is never a real credential.",
       "group": "reference",
       "terms": [
-        "tool-poisoning",
-        "scan-report"
+        "mock-issued-token"
       ],
       "action": {
         "type": "route",
-        "href": "/#limits"
-      }
-    },
-    {
-      "id": "scan-this-listing",
-      "label": "Scan this listing as each caller",
-      "description": "The scan reads the list exactly as one caller sees it. A clean result is clean for that caller only.",
-      "group": "try-it",
-      "terms": [
-        "filtered-listing-scan",
-        "tool-poisoning",
-        "hidden-instruction",
-        "scan-report"
-      ],
-      "action": {
-        "type": "route",
-        "href": "/#gateway"
-      }
-    },
-    {
-      "id": "six-checks",
-      "label": "The six checks a tool must pass",
-      "description": "The tool exists, its member is reachable, the caller signed in to it, the ToolFilter exposes it, the member policy allows the caller, the aggregate cap allows it. The check that stopped a call is highlighted.",
-      "group": "concept",
-      "terms": [
-        "tool-filter",
-        "aggregate-policy-cap",
-        "mcp-aggregate"
-      ],
-      "action": {
-        "type": "route",
-        "href": "/#gateway"
-      }
-    },
-    {
-      "id": "story-entitled-listing",
-      "label": "Story: only what you may see",
-      "description": "Same server, different callers: what each is shown, what is refused by name, what the cap removes, and what a scan of a filtered list cannot say.",
-      "group": "concept",
-      "terms": [
-        "entitlement-aware-discovery",
-        "aggregate-policy-cap",
-        "filtered-listing-scan"
-      ],
-      "story": "S01",
-      "action": {
-        "type": "route",
-        "href": "/#stories"
-      }
-    },
-    {
-      "id": "try-this",
-      "label": "Try this: six guided steps",
-      "description": "One click sets the caller, the view and the call: Guest sees one tool, the cap refuses a call, the ToolFilter refuses a call, a member used directly skips the cap, the member says no, a member goes down.",
-      "group": "try-it",
-      "terms": [
-        "entitlement-aware-discovery",
-        "filtered-listing-scan"
-      ],
-      "action": {
-        "type": "route",
-        "href": "/#gateway"
-      }
-    },
-    {
-      "id": "why-it-matters-gateway",
-      "label": "Why it matters: MCP gateway and aggregate (Ping claims)",
-      "description": "The Challenge, Technical and Business lines from Ping's H2 2026 deck, slides 36 and 37, labelled as Ping claims, UNVERIFIED on our tenant.",
-      "group": "reference",
-      "terms": [
-        "why-mcp-gateway",
-        "why-mcp-aggregate"
-      ],
-      "action": {
-        "type": "route",
-        "href": "/#stories"
+        "href": "/#run"
       }
     }
   ],
   "diagrams": [
     {
       "id": "gateway",
-      "label": "Entitled listing and aggregate cap (Ping release claim)",
-      "href": "/#gateway"
+      "label": "The layers of one agent run",
+      "href": "/#run"
     }
   ],
-  "stories": [
-    {
-      "id": "S01",
-      "title": "An operator sees only what An operator may use",
-      "say": "A tool you were never shown should also be a tool you cannot call. The release says so; this lab only shows the shape.",
-      "file": "web/src/data/stories/MT3-only-what-you-may-see.json"
-    }
-  ]
+  "stories": []
 }

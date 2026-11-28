@@ -6,7 +6,7 @@ import { get } from "./api.js";
 // server (GET /api/gateway/default); nothing here keeps a second copy of it.
 
 export const ALIAS = /^[a-z][a-z0-9-]{0,15}$/;
-export const BANNER = "Ping release claim (2026-11-02), listing and cap measured on gateway v1.261106 (2026-11-08), access by caller measured per aggregate (2026-11-09), per-tool filtering per caller UNVERIFIED on our tenant";
+export const BANNER = "Simulated lab (no real tenant): the run, its per-layer log lines, decisions and tokens are computed by this app in Mock; Real asks the gateway named in the OBSRUN_GW_* settings, owner-run";
 export const LAYER_TEXT = {
   unknown: "no such tool",
   unreachable: "the member server is unreachable",

@@ -1,9 +1,9 @@
 {
-  "name": "aggregate-entitlement",
+  "name": "observability-run",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Aggregate entitlement lab: see how an MCP aggregate lists only the tools each caller may use, and refuses the rest by name. Mock simulates it; Real measures your own gateway.",
+  "description": "Larkspur Air observability run lab: see how an MCP aggregate lists only the tools each caller may use, and refuses the rest by name. Mock simulates it; Real measures your own gateway.",
   "license": "MIT",
   "workspaces": [
     "server",

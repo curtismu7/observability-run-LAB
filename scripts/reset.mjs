@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Reset (rule 3): asks a running instance to put its mode back to the default (Real if configured, else Mock).
-// The edited policy lives in the browser; its Reset button restores that. Usage: node scripts/reset.mjs [http://127.0.0.1:7802]
-const base = process.argv[2] || `http://127.0.0.1:${process.env.PORT || 7802}`;
+// The edited policy lives in the browser; its Reset button restores that. Usage: node scripts/reset.mjs [http://127.0.0.1:7848]
+const base = process.argv[2] || `http://127.0.0.1:${process.env.PORT || 7848}`;
 try {
   const res = await fetch(`${base}/api/reset`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base }, body: '{}' });
   const body = await res.json();

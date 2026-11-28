@@ -11,7 +11,7 @@ export function buildReport({ findings, truncated = false, input = {}, source = 
   return {
     schema: 'scan-report/1',
     scannedAt: now.toISOString(),
-    scanner: { name: 'aggregate-entitlement', version, enforcement: 'none' },
+    scanner: { name: 'observability-run', version, enforcement: 'none' },
     source,
     input: { tools: input.tools?.length ?? 0, resources: input.resources?.length ?? 0, prompts: input.prompts?.length ?? 0, card: Boolean(input.card), trustedNames: trustedNames.length, truncated },
     summary: { ...summary, total: findings.length },

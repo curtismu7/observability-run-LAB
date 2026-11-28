@@ -1,40 +1,56 @@
 name: CI
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
+
 permissions:
   contents: read
-# GitHub-hosted runners only (ubuntu-latest, Node 26).
+
 jobs:
-  test:
+  build:
+    # GitHub-hosted runner, Node 26 only (owner rule 2026-10-31).
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [26]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: 26
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
       - run: npm test
+      # The vendored shared stylesheet must match the hash pinned when it was last re-vendored.
+      - run: STANDALONE_UI_CANONICAL_URL=https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/chore/header-brand-base-size/shared/standalone-ui.css bash scripts/check-ui-standard.sh
+      - run: npm run build
+      - run: npm run content-pack
   forbidden-strings:
+    # Fails if a tracked file holds a string from the forbidden-strings list (one per line), an unlisted UUID in docs,
+    # or an unlisted private hostname. The list comes from the FORBIDDEN_STRINGS repo secret (docs/forbidden-strings.md).
+    # With no secret the script exits 1 under CI=true, so this cannot be skipped. Only counts are printed.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - name: Scan history and tree (counts only, the list is never printed)
-        env:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+      - env:
           FORBIDDEN_STRINGS: ${{ secrets.FORBIDDEN_STRINGS }}
         run: |
-          list="$RUNNER_TEMP/forbidden.txt"
-          printf '%s\n' "$FORBIDDEN_STRINGS" | grep -v '^$' > "$list" || true
-          test -s "$list" || { echo "FORBIDDEN_STRINGS secret is empty"; exit 1; }
-          hist=$(git log -p --all | grep -cF -f "$list" || true)
-          tree=$(git grep -l -F -f "$list" -- . || true)
-          tree_count=$(printf '%s' "$tree" | grep -c . || true)
-          echo "history hits: $hist"
-          echo "tree files with hits: $tree_count"
-          test "$hist" = "0" && test "$tree_count" = "0"
+          if [ -n "$FORBIDDEN_STRINGS" ]; then
+            printf '%s\n' "$FORBIDDEN_STRINGS" > "$RUNNER_TEMP/forbidden-strings.txt"
+            export FORBIDDEN_STRINGS_FILE="$RUNNER_TEMP/forbidden-strings.txt"
+          fi
+          npm run check:forbidden
+      - name: No AI attribution in the tree or recent commits
+        run: bash scripts/check-no-ai-attribution.sh
   gitleaks:
+    # Fails the PR if any commit in its history contains a secret.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -47,5 +63,27 @@ jobs:
           curl -sSLO "$base/gitleaks_8.30.1_checksums.txt"
           grep ' gitleaks_8.30.1_linux_x64.tar.gz$' gitleaks_8.30.1_checksums.txt | sha256sum -c -
           tar -xz -f gitleaks_8.30.1_linux_x64.tar.gz gitleaks
+          ./gitleaks version
       - name: Scan history
-        run: ./gitleaks detect --source . --redact --no-banner
+        run: ./gitleaks detect --source . --redact --no-banner -v
+  conformance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+      # A copy of demo-kit-base's gate (not shipped to demo repos yet); it sits under server/test/ because the gate scans every other source file, itself included.
+      - run: node server/test/demo-kit-conformance.mjs . --tier=Demo --new
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # The Docker form: build the image, start it (Mock; the compose healthcheck must pass), read /api/health.
+      - name: Build and start
+        run: HOST_PORT=7848 docker compose up --build -d --wait --wait-timeout 180
+      - name: Health answers demo-health/1
+        run: curl -fsS http://127.0.0.1:7848/api/health | tee /dev/stderr | grep -q '"schema":"demo-health/1"'
+      - name: Stop
+        if: always()
+        run: docker compose down -v

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 
 const read = (rel) => fs.readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8');
-const PORT = '7802';
+const PORT = '7848';
 
 test('docker-compose.yml publishes only on 127.0.0.1, on the registered port', () => {
   const ports = [...read('docker-compose.yml').matchAll(/^\s+-\s+"([^"]+)"/gm)].map((m) => m[1]);
@@ -24,10 +24,10 @@ test('the image is Node 26, runs as a non-root user and exposes the registered p
 
 test('the shelf entry is portable and points at this port', () => {
   const e = JSON.parse(read('docs/shelf-entry.json')).demos[0];
-  assert.equal(e.id, 'aggregate-entitlement-lab');
+  assert.equal(e.id, 'observability-run-lab');
   assert.equal(e.url, `http://localhost:${PORT}`);
   assert.equal(e.healthPath, '/api/health');
-  assert.match(e.composeFile, /^aggregate-entitlement-LAB\/docker-compose\.yml$/);
+  assert.match(e.composeFile, /^observability-run-LAB\/docker-compose\.yml$/);
   assert.ok(!e.composeFile.startsWith('/'));
   assert.deepEqual(e.pingProducts, []);
 });
@@ -35,7 +35,7 @@ test('the shelf entry is portable and points at this port', () => {
 test('the repo needs Node 26 and carries no unrelated identity', () => {
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.engines.node, '>=26');
-  assert.equal(pkg.name, 'aggregate-entitlement');
+  assert.equal(pkg.name, 'observability-run');
 });
 
 test('no source or doc still carries the settings or identity of the app this was forked from', () => {

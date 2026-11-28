@@ -7,7 +7,7 @@ const good = () => JSON.parse(JSON.stringify(STORIES[0]));
 
 describe("shipped data", () => {
   it("has the one story and the generic, airlines and banking packs", () => {
-    expect(STORIES.map((s) => s.id)).toEqual(["MT3"]);
+    expect(STORIES.map((s) => s.id)).toEqual(["MT1"]);
     expect(VERTICALS.map((v) => v.id).sort()).toEqual(["airlines", "banking", "generic"]);
   });
   it.each(STORIES.map((s) => [s.id, s]))("story %s is valid", (_id, s) => expect(validateStory(s)).toEqual([]));
@@ -20,30 +20,28 @@ describe("shipped data", () => {
     expect(all).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
     expect(all).not.toMatch(/AI-DEMO2|pingone\.com|secret|password/i);
   });
-  it("never calls a clean scan safe", () => {
-    for (const s of STORIES) expect(JSON.stringify(s)).not.toMatch(/\bis safe\b|\bsafe server\b/i);
+  it("never calls a simulated run measured", () => {
+    for (const s of STORIES) expect(JSON.stringify(s)).not.toMatch(/\bmeasured on\b/i);
   });
 });
 
-describe("MT3, the release-claim story", () => {
-  const text = JSON.stringify(storyById("MT3"));
-  it("labels every product claim as a Ping claim and never as measured", () => {
-    expect(text).toMatch(/UNVERIFIED on our tenant/);
-    expect(text).toMatch(/Challenge \(Ping claim\)/);
-    expect(text).toMatch(/Technical value \(Ping claim\)/);
-    expect(text).toMatch(/Business value \(Ping claim\)/);
+describe("MT1, the observability story", () => {
+  const text = JSON.stringify(storyById("MT1"));
+  it("labels the run simulated and never claims a product measurement", () => {
     expect(text).toMatch(/simulation/);
+    expect(text).toMatch(/labelled simulated/i);
   });
-  it("carries the section 10 lines for the gateway and the aggregate", () => {
-    expect(text).toMatch(/one shared token and every tool exposed to every caller/);
-    expect(text).toMatch(/one policy cap enforced twice/);
-    expect(text).toMatch(/new servers join by configuration, not project work/);
+  it("carries the run's layers and the honesty rules", () => {
+    expect(text).toMatch(/agent/);
+    expect(text).toMatch(/gateway/);
+    expect(text).toMatch(/authorize/i);
+    expect(text).toMatch(/resource/);
+    expect(text).toMatch(/origin tag/i);
   });
-  it("says the filtered-list scan covers one caller, uses cast tokens, and avoids the banned word", () => {
-    expect(text).toMatch(/clean for that caller only/);
+  it("uses cast tokens and avoids the banned word", () => {
     expect(text).toMatch(/\{\{ada\}\}/);
     expect(text).not.toMatch(/\bdoor\b/i);
-    expect(storyById("MT3").steps).toHaveLength(6);
+    expect(storyById("MT1").steps).toHaveLength(6);
   });
 });
 

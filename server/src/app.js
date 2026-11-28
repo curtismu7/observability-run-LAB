@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { createGatewayRouter } from './gateway/routes.js';
 import { readSettings, realConfig } from './gateway/real.js';
+import { customerConfig } from './customerConfig.js';
 import { createHealth } from './health.js';
 import { createRunLog } from './runObs.js';
 import { LIMITS, RULES } from './scanner/rules.js';
@@ -55,6 +56,7 @@ export function createApp({ env = process.env, health = createHealth({ env }), r
   api.use('/gateway', createGatewayRouter({ getMode: () => modeView().source, env, runs: runLog }));
 
   api.get('/info', (_req, res) => res.set('Cache-Control', 'no-store').json(modeView()));
+  api.get('/customer-config', (_req, res) => res.set('Cache-Control', 'no-store').json(customerConfig()));
   api.post('/mode', small, (req, res) => {
     const body = req.body;
     if (!isObject(body) || Object.keys(body).some((k) => k !== 'source')) return bad(res, 'the only accepted body field is { "source": "mock" | "real" }.');
@@ -75,7 +77,7 @@ export function createApp({ env = process.env, health = createHealth({ env }), r
   api.use((err, _req, res, _next) => {
     if (err.type === 'entity.too.large') return res.status(413).json({ error: 'too_large', message: 'request body is too large' });
     if (err.type === 'entity.parse.failed') return bad(res, 'request body is not valid JSON');
-    console.error('[aggregate-entitlement] api error:', err.code || err.name);
+    console.error('[observability-run] api error:', err.code || err.name);
     return res.status(500).json({ error: 'server_error' });
   });
   app.get('/api/shelf', (_req, res) => { res.set('Cache-Control', 'no-store'); res.json(shelfInfo()); }); // the header "Shelf" button

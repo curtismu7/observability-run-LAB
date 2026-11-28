@@ -1,0 +1,16 @@
+{
+  "id": "generic",
+  "displayName": "Generic",
+  "tagline": "Any company that runs an agent on its customers' behalf",
+  "vocab": {
+    "server": "the company's service MCP server",
+    "serverShort": "the service server",
+    "benignTool": "a lookup tool",
+    "sensitiveTool": "a paid-change tool",
+    "team": "the platform team"
+  },
+  "cast": {
+    "ada": { "name": "Ada", "role": "Engineer who runs the customer-facing agent" },
+    "sam": { "name": "Sam", "role": "Security reviewer" }
+  }
+}

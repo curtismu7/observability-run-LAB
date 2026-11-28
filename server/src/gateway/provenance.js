@@ -10,7 +10,7 @@ export const TAG_TEXT = Object.freeze({
   invented: 'lab-invented',
 });
 
-export const BANNER = 'Ping release claim (2026-11-02), listing and cap measured on gateway v1.261106 (2026-11-08), access by caller measured per aggregate (2026-11-09), per-tool filtering per caller UNVERIFIED on our tenant';
+export const BANNER = 'Simulated lab (no real tenant): the run, its per-layer log lines, decisions and tokens are computed by this app in Mock; Real asks the gateway named in the OBSRUN_GW_* settings, owner-run';
 
 export const PROVENANCE = Object.freeze([
   { name: 'mcp-aggregate', tag: 'swagger', note: 'AppType value on the console API' },

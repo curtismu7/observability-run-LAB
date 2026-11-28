@@ -1,5 +1,5 @@
 {
-  "name": "@aggregate-entitlement/server",
+  "name": "@observability-run/server",
   "version": "0.1.0",
   "private": true,
   "type": "module",

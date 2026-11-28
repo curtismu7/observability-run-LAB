@@ -53,7 +53,7 @@ export function createGatewayRouter({ getMode = () => 'mock', env = process.env,
   const wrap = (fn, beginsRun = false) => (req, res) => {
     try { fn(req, res); } catch (err) {
       if (err instanceof ConfigError) return bad(res, err.message, 400, 'bad_config', beginsRun ? NO_RUN : {});
-      console.error('[aggregate-entitlement] gateway error:', err?.code || err?.name);
+      console.error('[observability-run] gateway error:', err?.code || err?.name);
       return res.status(500).json({ error: 'server_error' });
     }
   };
@@ -102,7 +102,7 @@ export function createGatewayRouter({ getMode = () => 'mock', env = process.env,
   }));
 
   // ---- Real: the same questions asked of a real gateway's MCP aggregate apps, with the operator's agent keys ----
-  const REAL_CLAIM = Object.freeze({ banner: BANNER, model: 'measured on the gateway named in AGG_ENT_GW_URL', live: true });
+  const REAL_CLAIM = Object.freeze({ banner: BANNER, model: 'measured on the gateway named in OBSRUN_GW_URL', live: true });
   const READING = 'Which check a refusal matches is our reading of the gateway\'s message; the gateway does not name the check.';
   const realView = () => {
     const cfg = real.load();
@@ -115,12 +115,12 @@ export function createGatewayRouter({ getMode = () => 'mock', env = process.env,
     if (!cfg.ok) { res.status(409).json({ error: 'real_not_configured', message: cfg.problem, ...NO_RUN }); return null; }
     const b = req.body;
     if (!isObj(b) || Object.keys(b).some((k) => !allowed.includes(k))) { bad(res, `accepted fields: ${allowed.join(', ')}`, 400, 'bad_request', NO_RUN); return null; }
-    if (!real.isApp(cfg, b.app)) { bad(res, 'app is not one of AGG_ENT_GW_APPS', 400, 'bad_request', NO_RUN); return null; }
+    if (!real.isApp(cfg, b.app)) { bad(res, 'app is not one of OBSRUN_GW_APPS', 400, 'bad_request', NO_RUN); return null; }
     if (!real.isCaller(cfg, b.caller)) { bad(res, 'caller is not one of the configured keys', 400, 'bad_request', NO_RUN); return null; }
     return cfg;
   }
   const realWrap = (fn) => (req, res) => fn(req, res).catch((err) => {
-    console.error('[aggregate-entitlement] real gateway error:', err?.code || err?.name);
+    console.error('[observability-run] real gateway error:', err?.code || err?.name);
     if (!res.headersSent) res.status(500).json({ error: 'server_error' });
   });
 

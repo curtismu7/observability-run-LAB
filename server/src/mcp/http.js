@@ -50,7 +50,7 @@ const asJson = (text) => { try { return JSON.parse(text); } catch { return text 
 // `capture`: an optional array. When given, every exchange this client makes is pushed to it as it happens: the request
 // as sent (the credential header is left out; the caller shows its own placeholder), the reply as received (the whole
 // JSON-RPC message, not cut to the 300 characters an error message keeps), or the error if there was no reply.
-export function createHttpClient({ url, getAuth, timeoutMs = 15_000, clientInfo = { name: 'aggregate-entitlement', version: '0.1.0' }, capture = null }) {
+export function createHttpClient({ url, getAuth, timeoutMs = 15_000, clientInfo = { name: 'observability-run', version: '0.1.0' }, capture = null }) {
   const state = { sessionId: null, protocolVersion: null, initialized: false, pending: null, info: null };
   let msgId = 0;
 

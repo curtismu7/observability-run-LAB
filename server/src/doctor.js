@@ -12,7 +12,7 @@ export function runChecks({ env = process.env } = {}) {
 
   try {
     const host = assertBindAllowed(bindHost(env), env);
-    add('bind', 'pass', env.AGG_ENT_BIND ? `${host} (AGG_ENT_BIND opt-in; also accepts ${allowedHostNames(env).length} extra Host name(s))` : `${host} (loopback)`);
+    add('bind', 'pass', env.OBSRUN_BIND ? `${host} (OBSRUN_BIND opt-in; also accepts ${allowedHostNames(env).length} extra Host name(s))` : `${host} (loopback)`);
   } catch (e) { add('bind', 'fail', e.message); }
 
   // Real is optional: Mock needs nothing. Say whether Real is set up, never the URL or a key.

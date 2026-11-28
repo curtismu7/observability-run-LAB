@@ -1,7 +1,7 @@
 // Request guards for a lab that can ask a gateway the operator names (Real mode).
-//  1. Bind loopback only, unless AGG_ENT_BIND is set (an explicit opt-in).
+//  1. Bind loopback only, unless OBSRUN_BIND is set (an explicit opt-in).
 //  2. Reject any request whose Host header is not a loopback name (DNS-rebinding guard), unless it is listed in
-//     LAB_ALLOWED_HOSTS or AGG_ENT_ALLOWED_HOSTS (family standard, comma separated) or is the AGG_ENT_BIND address.
+//     LAB_ALLOWED_HOSTS or OBSRUN_ALLOWED_HOSTS (family standard, comma separated) or is the OBSRUN_BIND address.
 //  3. Every state-changing API call (anything but GET/HEAD) must carry an Origin whose host is exactly the Host header, or the
 //     lab-proxy's forwarded origin when Host is one of the listed names (see sameOriginWrites).
 // Loopback helper adapted from hostile-mcp server/src/safety.js (MIT, same author).
@@ -11,11 +11,11 @@ export function isLoopbackHost(host) {
   return h === 'localhost' || h === '::1' || /^127(\.\d{1,3}){3}$/.test(h);
 }
 
-export function bindHost(env = process.env) { return env.AGG_ENT_BIND || '127.0.0.1'; }
+export function bindHost(env = process.env) { return env.OBSRUN_BIND || '127.0.0.1'; }
 
 export function assertBindAllowed(host, env = process.env) {
-  if (isLoopbackHost(host) || env.AGG_ENT_BIND) return host;
-  throw new Error(`refusing to bind ${host}: this lab can call a gateway you name and listens on loopback only. Set AGG_ENT_BIND to opt in.`);
+  if (isLoopbackHost(host) || env.OBSRUN_BIND) return host;
+  throw new Error(`refusing to bind ${host}: this lab can call a gateway you name and listens on loopback only. Set OBSRUN_BIND to opt in.`);
 }
 
 // "host:port" or "[::1]:port" or "host" -> bare host name.
@@ -26,8 +26,8 @@ function hostName(hostHeader) {
 }
 
 export function allowedHostNames(env = process.env) {
-  const extra = [env.AGG_ENT_ALLOWED_HOSTS, env.LAB_ALLOWED_HOSTS].flatMap((v) => String(v || '').split(',')).map((s) => s.trim().toLowerCase()).filter(Boolean);
-  if (env.AGG_ENT_BIND && env.AGG_ENT_BIND !== '0.0.0.0' && env.AGG_ENT_BIND !== '::') extra.push(env.AGG_ENT_BIND.toLowerCase());
+  const extra = [env.OBSRUN_ALLOWED_HOSTS, env.LAB_ALLOWED_HOSTS].flatMap((v) => String(v || '').split(',')).map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (env.OBSRUN_BIND && env.OBSRUN_BIND !== '0.0.0.0' && env.OBSRUN_BIND !== '::') extra.push(env.OBSRUN_BIND.toLowerCase());
   return extra;
 }
 

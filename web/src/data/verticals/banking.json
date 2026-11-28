@@ -1,0 +1,16 @@
+{
+  "id": "banking",
+  "displayName": "Bank",
+  "tagline": "A bank running an agent on account tools",
+  "vocab": {
+    "server": "the bank's account MCP server",
+    "serverShort": "the account server",
+    "benignTool": "a branch-hours lookup",
+    "sensitiveTool": "a transfer tool",
+    "team": "the bank's digital platform team"
+  },
+  "cast": {
+    "ada": { "name": "Priya", "role": "Engineer who runs the bank's agent" },
+    "sam": { "name": "Tom", "role": "Model-risk and security reviewer" }
+  }
+}
