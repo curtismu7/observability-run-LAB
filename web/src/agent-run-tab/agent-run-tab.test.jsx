@@ -52,6 +52,15 @@ describe("Agent run tab", () => {
     expect(screen.getByTestId("agent-status")).toHaveTextContent("Refused");
   });
 
+  test("a 403 refusal that carries hops is a run: the evidence shows the deny", async () => {
+    post.mockResolvedValueOnce({ ok: false, status: 403, data: { hops: DENY_HOPS, run: { id: "call-403" } } });
+    render(<AgentRunTab />);
+    fireEvent.click(screen.getByRole("button", { name: "export every booking on file" }));
+    expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent(/could not complete/i);
+    expect(screen.getByTestId("decision")).toHaveTextContent("REFUSED");
+    await waitFor(() => expect(screen.getByTestId("evidence-column")).toBeInTheDocument());
+  });
+
   test("a failed request answers with the server's own words, no reply is invented", async () => {
     post.mockResolvedValueOnce({ ok: false, status: 500, data: { error: "server_error", message: "the run failed (HTTP 500)" } });
     render(<AgentRunTab />);

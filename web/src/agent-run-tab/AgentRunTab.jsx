@@ -50,6 +50,9 @@ const UC = [
 
 const send = async (body) => {
   const r = await post("/api/gateway/call", body);
+  // A 403 refusal IS a run: the server answers it with hops (a deny hop) and a run id. Only a request that
+  // began no run (a 4xx/5xx without hops) is an error, and its own words are the answer.
+  if (Array.isArray(r.data?.hops) && r.data.hops.length) return r.data;
   if (!r.ok) return { error: r.data?.message || `the run failed (HTTP ${r.status})` };
   return r.data;
 };
