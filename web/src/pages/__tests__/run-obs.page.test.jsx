@@ -45,17 +45,17 @@ describe("Mock: against the real simulated engine", () => {
     const user = userEvent.setup();
     await openPage(user);
     await waitFor(() => expect(screen.getByTestId("run-observability")).toHaveTextContent(/asked tools\/list/));
-    await waitFor(() => expect(rowsOf().map((r) => [r.layer, r.outcome])).toEqual([["agent", "info"], ["privilege", "info"], ["gateway", "allowed"]]));
+    await waitFor(() => expect(rowsOf().map((r) => [r.layer, r.outcome])).toEqual([["person", "info"], ["agent", "info"], ["privilege", "info"], ["gateway", "allowed"]]));
     expect(screen.getByTestId("ro-basis")).toHaveTextContent(/None of them was read from a product log/);
     expect(screen.getByTestId("ro-lab-note")).toHaveTextContent(/The scan and the demo audit view are not gateway requests/);
     // a hidden name is refused: the Privilege row is the decision, and the Agent gateway row repeats it as information
     await callTool(user, "flights__export_all_bookings");
     await waitFor(() => expect(panel()).toHaveTextContent(/asked tools\/call for flights__export_all_bookings/));
-    await waitFor(() => expect(rowsOf().map((r) => [r.layer, r.outcome])).toEqual([["agent", "info"], ["privilege", "refused"], ["gateway", "info"]]));
+    await waitFor(() => expect(rowsOf().map((r) => [r.layer, r.outcome])).toEqual([["person", "info"], ["agent", "info"], ["privilege", "refused"], ["gateway", "info"]]));
     expect(screen.getByTestId("ro-summary")).toHaveTextContent(/1 refused/);
     // an allowed name passes the entry and the member hop
     await callTool(user, "flights__book_flight");
-    await waitFor(() => expect(rowsOf().map((r) => [r.layer, r.outcome])).toEqual([["agent", "info"], ["privilege", "allowed"], ["privilege", "allowed"], ["gateway", "info"]]));
+    await waitFor(() => expect(rowsOf().map((r) => [r.layer, r.outcome])).toEqual([["person", "info"], ["agent", "info"], ["privilege", "allowed"], ["privilege", "allowed"], ["gateway", "info"]]));
     // a changed caller clears the call, and the panel is the new listing's
     await user.selectOptions(screen.getByLabelText("Caller"), "kiosk");
     await waitFor(() => expect(panel()).toHaveTextContent(/Kiosk asked tools\/list/));
@@ -75,7 +75,7 @@ describe("Mock: against the real simulated engine", () => {
   it("never shows the previous record while the next listing is out: a listing delayed 2.5 s after a call shows the loading note for the whole wait", async () => {
     const user = userEvent.setup();
     await openPage(user);
-    await waitFor(() => expect(rowsOf()).toHaveLength(3));
+    await waitFor(() => expect(rowsOf()).toHaveLength(4)); // sign-in + ask + filter + gateway
     await callTool(user, "flights__export_all_bookings");
     await waitFor(() => expect(panel()).toHaveTextContent(/asked tools\/call/));
     const inner = globalThis.fetch;
@@ -95,7 +95,7 @@ describe("Mock: against the real simulated engine", () => {
   it("not even for one render: after the caller changes, no render is asked to show a run that was asked for before", async () => {
     const user = userEvent.setup();
     await openPage(user);
-    await waitFor(() => expect(rowsOf()).toHaveLength(3));
+    await waitFor(() => expect(rowsOf()).toHaveLength(4)); // sign-in + ask + filter + gateway
     await callTool(user, "flights__export_all_bookings");
     await waitFor(() => expect(panel()).toHaveTextContent(/asked tools\/call/));
     const before = new Set(renders.map((r) => r.runId).filter(Boolean));
@@ -110,7 +110,7 @@ describe("Mock: against the real simulated engine", () => {
   it("a call still out: the panel shows the loading note, not the call before it, until the answer is in", async () => {
     const user = userEvent.setup();
     await openPage(user);
-    await waitFor(() => expect(rowsOf()).toHaveLength(3));
+    await waitFor(() => expect(rowsOf()).toHaveLength(4)); // sign-in + ask + filter + gateway
     await callTool(user, "flights__export_all_bookings");
     await waitFor(() => expect(panel()).toHaveTextContent(/asked tools\/call for flights__export_all_bookings/));
     const inner = globalThis.fetch;
@@ -129,7 +129,7 @@ describe("Mock: against the real simulated engine", () => {
   it("a call the lab did not accept began no run: the panel says so and shows no older record", async () => {
     const user = userEvent.setup();
     await openPage(user);
-    await waitFor(() => expect(rowsOf()).toHaveLength(3));
+    await waitFor(() => expect(rowsOf()).toHaveLength(4)); // sign-in + ask + filter + gateway
     await callTool(user, "not a tool name");
     await waitFor(() => expect(screen.getByTestId("ro-no-run")).toHaveTextContent(/This request began no run, so nothing was recorded\./));
     expect(screen.queryByTestId("run-observability")).toBeNull();
@@ -147,7 +147,7 @@ describe("Mock: against the real simulated engine", () => {
   ])("a call answered with %s is an alert in the panel, never a stuck loading note and never the listing's record", async (_name, answer) => {
     const user = userEvent.setup();
     await openPage(user);
-    await waitFor(() => expect(rowsOf()).toHaveLength(3));
+    await waitFor(() => expect(rowsOf()).toHaveLength(4)); // sign-in + ask + filter + gateway
     const inner = globalThis.fetch;
     globalThis.fetch = vi.fn(async (u, init) => (String(u) === "/api/gateway/call" ? answer() : inner(u, init)));
     await callTool(user, "flights__export_all_bookings");

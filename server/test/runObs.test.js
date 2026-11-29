@@ -65,17 +65,17 @@ test('Mock listing: the rows are the simulation\'s own, simulated, never logged,
     const rec = r.json.record;
     assert.deepEqual(assertRunObservability(rec), []);
     assert.equal(rec.source, 'mock');
-    assert.deepEqual(shape(rec), [['agent', 'info'], ['privilege', 'info'], ['gateway', 'allowed']]);
+    assert.deepEqual(shape(rec), [['person', 'info'], ['agent', 'info'], ['privilege', 'info'], ['gateway', 'allowed']]);
     assert.ok(rows(rec).every((x) => x.origin === 'simulated'));
-    assert.deepEqual(rec.coverage, { person: 'not-logged', agent: 'simulated', authorize: 'not-logged', privilege: 'simulated', gateway: 'simulated', resource: 'not-logged' });
-    assert.match(rows(rec)[1].message, /left 4 of 8 tools/);
-    assert.deepEqual(rec.summary, { allowed: 1, refused: 0, blocked: 0, info: 2, unverified: 0 });
+    assert.deepEqual(rec.coverage, { person: 'simulated', agent: 'simulated', authorize: 'not-logged', privilege: 'simulated', gateway: 'simulated', resource: 'not-logged' });
+    assert.match(rows(rec)[2].message, /left 4 of 8 tools/);
+    assert.deepEqual(rec.summary, { allowed: 1, refused: 0, blocked: 0, info: 3, unverified: 0 });
     // one line per row, in the rows' order, stamped with the row's own time
-    assert.equal(lines.length, 3);
+    assert.equal(lines.length, 4);
     assert.deepEqual(lines.map((x) => x.split(' ')[0]), rows(rec).map((x) => x.at));
     lines.forEach((x) => { assert.match(x, LINE); noMatcherReads(x); });
-    assert.deepEqual(lines.map((x) => / step=(\S+)/.exec(x)[1]), ['ask', 'list-filter', 'gateway-list']);
-    assert.ok(/ result=passed /.test(lines[2]) && /result=unclear/.test(lines[0]) && /result=unclear/.test(lines[1]), 'a listing answer carrying tools is a pass; the filter and the ask are information');
+    assert.deepEqual(lines.map((x) => / step=(\S+)/.exec(x)[1]), ['sign-in', 'ask', 'list-filter', 'gateway-list']);
+    assert.ok(/ result=passed /.test(lines[3]) && /result=unclear/.test(lines[0]) && /result=unclear/.test(lines[1]) && /result=unclear/.test(lines[2]), 'a listing answer carrying tools is a pass; the sign-in, the filter and the ask are information');
     assert.ok(!r.text.includes('flights__export_all_bookings'), 'the listing record names no tool the caller was not shown');
   }, runLog);
 });
@@ -86,8 +86,8 @@ test('Mock listing: a member the configuration marks unreachable or needing sign
     const a = await post(app, 'list', { config: cfg, caller: 'agent' });
     const rec = (await record(app, a.json.run.id)).json.record;
     assert.deepEqual(assertRunObservability(rec), []);
-    assert.deepEqual(shape(rec), [['agent', 'info'], ['resource', 'info'], ['privilege', 'info'], ['gateway', 'allowed']]);
-    assert.match(rows(rec)[1].message, /member flights unreachable.*simulated fault, not a policy decision/);
+    assert.deepEqual(shape(rec), [['person', 'info'], ['agent', 'info'], ['resource', 'info'], ['privilege', 'info'], ['gateway', 'allowed']]);
+    assert.match(rows(rec)[2].message, /member flights unreachable.*simulated fault, not a policy decision/);
     const kiosk = await post(app, 'list', { caller: 'kiosk' }); // kiosk has no sign-in to loyalty (per-user)
     const g = (await record(app, kiosk.json.run.id)).json.record;
     assert.ok(rows(g).some((x) => x.layer === 'resource' && /needs each caller's own sign-in/.test(x.message) && x.outcome === 'info'));
@@ -121,7 +121,7 @@ for (const [what, edit, body, expected, cause] of CALLS) {
       const r = await post(app, 'call', { ...body, config: withCfg(edit) });
       const rec = (await record(app, r.json.run.id)).json.record;
       assert.deepEqual(assertRunObservability(rec), []);
-      assert.deepEqual(shape(rec), [['agent', 'info'], ...expected]);
+      assert.deepEqual(shape(rec), [['person', 'info'], ['agent', 'info'], ...expected]); // every mock run starts with the simulated sign-in of the person the agent acts for
       assert.ok(rows(rec).every((x) => x.origin === 'simulated'));
       assert.ok(lines.some((x) => x.includes(`cause=${cause}`)), `${cause} is on a line`);
       assert.equal(lines.length, rows(rec).length);
@@ -174,7 +174,7 @@ test('a request that fails validation begins no run: no row, no line, `run: null
     // a run that began is the only one the record route finds
     const ok = await post(app, 'list', { caller: 'traveller' });
     assert.equal((await record(app, ok.json.run.id)).json.record.runId, ok.json.run.id);
-    assert.equal(lines.length, 3);
+    assert.equal(lines.length, 4); // the valid listing: sign-in, ask, filter, gateway
   }, runLog);
 });
 
@@ -410,7 +410,7 @@ test('the agent\'s arguments are counted, never recorded: a value typed into the
   await withApp({}, async (app) => {
     const r = await post(app, 'call', { caller: 'agent', tool: 'flights__list_trips', arguments: { name: 'Zed Quux', note: 'unique-marker-value' } });
     const rec = (await record(app, r.json.run.id)).json.record;
-    assert.match(rows(rec)[0].message, /with 2 arguments \(the values are never recorded\)/);
+    assert.match(rows(rec)[1].message, /with 2 arguments \(the values are never recorded\)/);
     assert.ok(!JSON.stringify(rec).includes('unique-marker-value') && !lines.join('\n').includes('unique-marker-value') && !lines.join('\n').includes('list_trips'));
   }, runLog);
 });
@@ -430,10 +430,10 @@ test('a writer that throws never breaks the answer or the run: the answer is the
       assert.deepEqual(baselineOf(r), ok, 'the answer is the one a healthy log gives');
       assert.ok(r.json.run.id, 'the run is still named');
       const rec = (await record(app, r.json.run.id)).json.record;
-      assert.equal(rows(rec).length, 4, 'and its record is whole');
+      assert.equal(rows(rec).length, 5, 'and its record is whole (with the simulated sign-in row)');
     }, flaky);
   });
-  assert.equal(lines.length, 3, 'four lines, one failed: the other three were written');
+  assert.equal(lines.length, 4, 'five lines, one failed: the other four were written');
   assert.match(err, /run observability: line EPIPE \(the error's text is not logged\)/);
   assert.ok(!err.includes(SECRET));
   // every write throwing

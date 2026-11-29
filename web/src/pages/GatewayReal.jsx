@@ -81,7 +81,7 @@ export default function GatewayReal({ onLayer }) {
   const runHead = result ? headOf(result) : lists[app] ? headOf(lists[app]) : undefined; // `loading` wins over `head` while a call is out
   const runLoading = calling || (!result && !lists[app] && busy);
 
-  // "What Privilege did" (rule 25): every call made to the gateway so far, exactly as sent and answered. An app's listing, then the
+  // "What the agent gateway did" (rule 25): every call made to the gateway so far, exactly as sent and answered. An app's listing, then the
   // listing that came before a hidden-name call, then the call.
   const exchanges = [];
   const add = (title, trace) => { if (trace) exchanges.push({ step: exchanges.length + 1, title, status: trace.response?.status ?? null, trace }); };

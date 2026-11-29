@@ -1,4 +1,4 @@
-// gatewayTrace.js — "What Privilege did": builds one trace record per gateway call, for GatewayTrace.jsx.
+// gatewayTrace.js — "What the agent gateway did": builds one trace record per gateway call, for GatewayTrace.jsx.
 // Vendor to server/src/gatewayTrace.js (never server/src/trace.js: shared/trace is the W3C traceparent helper).
 // Dependency-free ESM, Node >= 22.
 //

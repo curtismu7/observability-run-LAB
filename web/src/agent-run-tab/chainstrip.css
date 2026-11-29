@@ -1,0 +1,10 @@
+/* The chain strip: the run in one line (user -> Agent -> Agent gateway -> Tool), tokens only. */
+.chainstrip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2, 8px); padding: var(--space-3, 12px) var(--space-4, 16px); margin: 0 0 var(--space-3, 12px); }
+.chainstrip__link { display: inline-flex; align-items: center; gap: var(--space-2, 8px); }
+.chainstrip__who { font-weight: 600; }
+.chainstrip__arrow { color: var(--text-muted, #667085); }
+.chainstrip__node { border: 1px solid var(--border, #d0d5dd); background: var(--surface, #fff); border-radius: 999px; padding: 2px 10px; font: inherit; cursor: pointer; }
+.chainstrip__node:hover { border-color: var(--accent, #b31b34); }
+.chainstrip__node--deny { border-color: var(--danger, #b42318); color: var(--danger, #b42318); }
+.chainstrip__node--held, .chainstrip__node--obligation { border-color: var(--warning, #b54708); color: var(--warning, #b54708); }
+.chainstrip__verdict { font-size: 0.85em; color: var(--text-muted, #667085); }

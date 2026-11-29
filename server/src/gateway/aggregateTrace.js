@@ -1,4 +1,4 @@
-// "What Privilege did" for this lab (rule 25): turns one gateway call into the record GatewayTrace.jsx draws, using the shared builder
+// "What the agent gateway did" for this lab (rule 25): turns one gateway call into the record GatewayTrace.jsx draws, using the shared builder
 // server/src/gatewayTrace.js (vendored byte for byte, never edited; there is no server/src/trace.js here and this file does not use that name).
 //
 // This lab has TWO gateways, and the honesty rule is different for each:

@@ -3,7 +3,7 @@ import Json from "../components/JsonPane";
 import "./gateway-trace.css";
 
 /*
-  "What Privilege did": for each call an app makes to the Privilege gateway, the exact request, the exact
+  "What the agent gateway did": for each call an app makes to the agent gateway, the exact request, the exact
   response, and the decisions the gateway made in between. The family's one panel for it (Rule 25).
 
   <GatewayTrace exchanges={[{ step: 2, title: "Gateway check: tools/list", status: 200, trace }]} source="real" />
@@ -104,14 +104,15 @@ function Exchange({ ex }) {
 
 // basisNote: replaces the sentence under the heading that says what kind of gateway this is. For a lab whose "Real" mode is not the
 // Privilege gateway (a local engine, say), where the default wording would be wrong.
-export default function GatewayTrace({ exchanges, source, title = "What Privilege did", basisNote }) {
+export default function GatewayTrace({ exchanges, source, title = "What the agent gateway did", basisNote }) {
   const list = Array.isArray(exchanges) ? exchanges : [];
   return (
     <section className="gw-trace" data-testid="gateway-trace" aria-label={title}>
       <h2>{title}</h2>
       <p className="gw-lead">
-        Every request the agent sent to the Privilege gateway, exactly what came back, and the decisions the gateway
-        made in between.
+        Every request the agent sent to the agent gateway, exactly what came back, and the decisions the gateway
+        made in between. (In Real this gateway is the Privilege AI Gateway; in Mock it is this lab's simulated
+        aggregate — the basis line under the heading says which one this trace is.)
       </p>
       <p className="gw-muted" data-testid="gateway-trace-basis">
         {basisNote ? basisNote : source === "real"

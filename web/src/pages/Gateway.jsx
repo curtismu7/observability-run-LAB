@@ -132,7 +132,7 @@ export default function Gateway({ gw, modeSource = "mock", theme }) {
   const listShown = listHead && listHead.at.config === config && listHead.at.caller === caller && listHead.at.view === view && listHead.at.member === member ? listHead.head : undefined;
   const runHead = c ? headOf(c.data) : listShown;
   const runLoading = callPending || (!c && listShown === undefined);
-  // "What Privilege did" (rule 25): the listing the caller sees, then the call, each exactly as the simulated gateway answered.
+  // "What the agent gateway did" (rule 25): the listing the caller sees, then the call, each exactly as the simulated gateway answered.
   const exchanges = [
     listing?.trace && { step: 1, title: "Gateway check: tools/list", status: listing.trace.response.status, trace: listing.trace },
     c?.data?.trace && { step: 2, title: `Gateway check: tools/call ${c.name}`, status: c.data.trace.response.status, trace: c.data.trace },

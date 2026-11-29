@@ -10,6 +10,7 @@ import RunObs from "../components/RunObs.jsx";
 import GatewayTrace from "../gateway-trace/GatewayTrace.jsx";
 import { post } from "../lib/api.js";
 import { headOf } from "../components/RunObs.jsx";
+import ChainStrip from "./ChainStrip.jsx";
 
 // The reply is derived from the hops (never invented): a deny hop is the refusal, else the reply hop's own note.
 const replyOf = (hops) => {
@@ -114,6 +115,7 @@ export default function AgentRunTab() {
         hops={run.hops} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)}
         working={live.playing} JsonView={Json} onReplay={live.replay} saveTurns={turns.slice(-1)}
         decision={decision}
+        lead={live.revealed > 0 && run.hops.length ? <ChainStrip hops={run.hops} shown={live.shown} selected={selected} onSelect={setSelected} /> : null}
         count={run.hops.length ? `${run.hops.length} hops · ${run.hops.some((h) => h.verdict === "deny") ? "REFUSED" : "ALLOWED"}` : undefined}>
         {/* this lab's own panels (guide section 9): what the gateway did, and what each layer logged for this one run */}
         {trace && <GatewayTrace exchanges={exchangesOf(trace, lastTool)} source="mock" basisNote="Simulated: this lab's in-process gateway ran the checks in this order, so each decision is what it computed (nothing here was measured on a gateway). It models the claim banner above. Real mode shows the actual gateway." />}
