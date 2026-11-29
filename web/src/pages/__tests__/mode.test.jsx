@@ -55,6 +55,7 @@ describe("rule 19: the Mock/Real toggle", () => {
 
   it("the page follows the mode: Real shows the measure-your-gateway sections, Mock the simulation", async () => {
     await mount({ info: MOCK_INFO, modeReply: REAL_INFO });
+    fireEvent.click(screen.getByRole("link", { name: "Run" }));
     await screen.findByTestId("gwl-mode");
     expect(screen.getByTestId("gwl-mode")).toHaveTextContent(/You are in Mock/);
     fireEvent.change(modeSelect(), { target: { value: "real" } });
@@ -86,12 +87,12 @@ describe("shell bar (STANDALONE-UI-PATTERNS.md sections 1 and 2)", () => {
     expect(bar).not.toBeNull();
     expect(bar.querySelector(".shell-brand h1")).toHaveTextContent("Larkspur Air observability run lab");
     expect(screen.getByTestId("mode-badge")).toHaveTextContent("Mock");
-    expect(bar.querySelector('.shell-nav a[aria-current="page"]')).toHaveTextContent("Run");
+    expect(bar.querySelector('.shell-nav a[aria-current="page"]')).toHaveTextContent("Agent run");
     expect(bar.querySelector("[data-testid=top-menu]")).toHaveClass("shell-right");
     const main = screen.getByRole("main");
     // rule 2 (owner 2026-11-28): the shared mode modal sits between the shell bar and <main> on open
     expect(bar.nextElementSibling).toHaveClass("mode-modal-backdrop");
-    fireEvent.click(screen.getByRole("button", { name: /continue|got it|ok/i }));
+    fireEvent.click(screen.getByTestId("mode-modal-ok"));
     await waitFor(() => expect(document.querySelector(".mode-modal-backdrop")).toBeNull());
     expect(bar.nextElementSibling).toBe(main);
     expect(main.firstElementChild).toBe(screen.getByTestId("release-banner"));

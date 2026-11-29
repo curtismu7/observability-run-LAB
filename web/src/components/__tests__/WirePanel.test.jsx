@@ -44,6 +44,7 @@ describe("WirePanel", () => {
     mockServer();
     routeGatewayTo(gatewayOrigin());
     render(<App />);
+    fireEvent.click(screen.getByRole("link", { name: "Run" }));
     await screen.findByRole("button", { name: "Simulate" });
     fireEvent.click(screen.getByText("Caller", { selector: ".fbox strong" }));
     expect(screen.getByTestId("wire-request-body")).toHaveTextContent('"method": "tools/list"');

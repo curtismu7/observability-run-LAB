@@ -45,13 +45,29 @@ test('list: per caller, real counts, and nothing in the body says what was hidde
       assert.equal(r.status, 200);
       counts[caller] = r.json.tools.length;
       assert.equal(r.json.claim.banner, BANNER);
-      assert.doesNotMatch(JSON.stringify({ ...r.json, tools: undefined, trace: undefined }), /export_all_bookings|amend_status|transfer_points|hidden|denied/i, 'members and claim carry no tool names and no hidden count');
+      assert.doesNotMatch(JSON.stringify({ ...r.json, tools: undefined, trace: undefined, hops: undefined }), /export_all_bookings|amend_status|transfer_points|hidden|denied/i, 'members and claim carry no tool names and no hidden count');
       // the trace is demo only (its decisions name what a check removed); what the caller is sent in it is the same reply, with no hidden name
       assert.doesNotMatch(JSON.stringify({ ...r.json.trace.response.body, tools: undefined }), /export_all_bookings|amend_status|transfer_points|hidden|denied/i, 'the reply shown in the trace names no hidden tool');
     }
     assert.deepEqual(counts, { traveller: 4, agent: 6, kiosk: 1 });
     const direct = await post(app, 'list', { caller: 'agent', view: 'direct', member: 'flights' });
     assert.deepEqual(tools(direct), ['list_trips', 'book_flight', 'export_all_bookings']);
+  });
+});
+
+test('the hops field (demo-hop/1, for the agent-run tab) validates for listing and call, and the reply is the run\'s own', async () => {
+  await withApp({}, async (app) => {
+    const { validateHop } = await import('../src/hopsOf.js');
+    const { default: catalog } = await import('../src/vendor/hop-catalog.json', { with: { type: 'json' } });
+    const l = await post(app, 'list', { caller: 'agent' });
+    for (const h of l.json.hops) assert.deepEqual(validateHop(h, catalog, { tokens: 'raw' }), [], `hop ${h.n} (${h.kind})`);
+    assert.equal(l.json.hops.find((h) => h.kind === 'agent-reply').note, '6 tool(s) listed');
+    const ok = await post(app, 'call', { caller: 'agent', tool: 'flights__book_flight', arguments: { traveller: 'Elena' } });
+    for (const h of ok.json.hops) assert.deepEqual(validateHop(h, catalog, { tokens: 'raw' }), [], `hop ${h.n} (${h.kind})`);
+    const denied = await post(app, 'call', { caller: 'agent', tool: 'flights__export_all_bookings' });
+    const dh = denied.json.hops;
+    assert.ok(dh.some((h) => h.verdict === 'deny'), 'a refusal is a hop with a deny verdict, never a missing hop');
+    for (const h of dh) assert.deepEqual(validateHop(h, catalog, { tokens: 'raw' }), [], `hop ${h.n} (${h.kind})`);
   });
 });
 
@@ -62,7 +78,7 @@ test('call: a hidden tool is refused by name with 403 and the same words as an u
     const ok = await post(app, 'call', { caller: 'agent', tool: 'flights__book_flight', arguments: { id: 'c-1' } });
     assert.equal(hidden.status, 403); assert.equal(unknown.status, 403); assert.equal(ok.status, 200);
     assert.equal(hidden.json.message, unknown.json.message);
-    const body = ({ demoTrace, trace, run, ...rest }) => rest; // the demo trace and the gateway trace's decisions are labelled demo only and differ by design; the run id is one per request (rule 27)
+    const body = ({ demoTrace, trace, hops, run, ...rest }) => rest; // the demo trace, the gateway trace and the hops are labelled demo only and differ by design (the refusal hop names the check); the run id is one per request (rule 27)
     assert.deepEqual(body(hidden.json), body(unknown.json), 'the whole body, not only the message');
     assert.deepEqual(hidden.json.trace.response.body, unknown.json.trace.response.body, 'the reply shown in the trace is the same for a hidden and an unknown name');
     assert.equal(hidden.json.error, 'tool_not_available');
@@ -80,7 +96,7 @@ test('direct view: an unknown tool gets the same refusal body as a hidden one, a
     const unknown = await direct('traveller', 'nothing_here');
     assert.equal((await direct('agent', 'book_flight')).status, 200, 'control: the agent may call it');
     assert.equal(hidden.status, 403); assert.equal(unknown.status, 403);
-    const body = ({ demoTrace, trace, run, ...rest }) => rest; // the run id is one per request (rule 27)
+    const body = ({ demoTrace, trace, hops, run, ...rest }) => rest; // the run id is one per request (rule 27); hops differ by design (the ask hop names the tool)
     assert.deepEqual(body(hidden.json), body(unknown.json));
     assert.deepEqual(hidden.json.trace.response.body, unknown.json.trace.response.body, 'the reply shown in the trace is the same too');
     assert.equal(unknown.json.error, 'tool_not_available');

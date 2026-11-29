@@ -7,6 +7,7 @@ import { BOUNDS, ConfigError, TOOL_NAME, credentialLike, nameOk, normalizeConfig
 import { freshConfig } from './fixture.js';
 import { BANNER, PROVENANCE, TAG_TEXT } from './provenance.js';
 import { mockCallTrace, mockListTrace } from './aggregateTrace.js';
+import { hopsOf } from '../hopsOf.js';
 import { createReal } from './real.js';
 import { RunObsError } from '../runObservability.js';
 import { NO_LONGER_KEPT, NO_RUN, createRunLog, mockCallEvents, mockListEvents, recordOf, reportFailure, runField } from '../runObs.js';
@@ -66,7 +67,8 @@ export function createGatewayRouter({ getMode = () => 'mock', env = process.env,
     const p = parse(req.body, ['config', 'view', 'caller', 'member']);
     const listed = listing(p);
     const run = runs.mock('list', () => mockListEvents({ ...p, listed }));
-    res.json({ claim: CLAIM, view: p.view, caller: p.caller.id, ...listed, trace: mockListTrace({ ...p, listed }), ...runField(run) });
+    const trace = mockListTrace({ ...p, listed });
+    res.json({ claim: CLAIM, view: p.view, caller: p.caller.id, ...listed, trace, hops: hopsOf({ kind: 'list', caller: p.caller, view: p.view, member: p.member, trace }, { mode: getMode() }), ...runField(run) });
   }, true));
 
   router.post('/call', json, wrap((req, res) => {
@@ -77,9 +79,10 @@ export function createGatewayRouter({ getMode = () => 'mock', env = process.env,
     const out = p.view === 'direct' ? callMember(p.cfg, p.member, p.caller.id, req.body.tool) : callAggregate(p.cfg, p.caller.id, req.body.tool);
     const { ok, trace, ...rest } = out;
     const run = runs.mock('call', () => mockCallEvents({ ...p, tool: req.body.tool, args: req.body.arguments, out }));
+    const gwTrace = mockCallTrace({ ...p, tool: req.body.tool, args: req.body.arguments, out });
     res.status(ok ? 200 : 403).json({
       claim: CLAIM, ...rest, demoTrace: { note: 'Demo only: a real gateway would show the caller just the refusal.', steps: trace },
-      trace: mockCallTrace({ ...p, tool: req.body.tool, args: req.body.arguments, out }), ...runField(run),
+      trace: gwTrace, hops: hopsOf({ kind: 'call', caller: p.caller, tool: req.body.tool, args: req.body.arguments, view: p.view, member: p.member, trace: gwTrace }, { mode: getMode() }), ...runField(run),
     });
   }, true));
 
@@ -132,7 +135,7 @@ export function createGatewayRouter({ getMode = () => 'mock', env = process.env,
     const run = runs.begin('list', req.body.caller, req.body.app);
     const out = await run.step('tools/list', () => real.list(cfg, req.body.app, req.body.caller));
     run.end();
-    res.json({ claim: REAL_CLAIM, reading: READING, app: req.body.app, caller: req.body.caller, ...out, ...runField(run.id) });
+    res.json({ claim: REAL_CLAIM, reading: READING, app: req.body.app, caller: req.body.caller, ...out, hops: hopsOf({ kind: 'list', caller: { id: req.body.caller, label: req.body.caller }, app: req.body.app, trace: out.trace }, { mode: 'real' }), ...runField(run.id) });
   }));
 
   // Only a name that is NOT in this caller's listing is sent: this route tests the refusal, it never runs a listed tool.
@@ -151,7 +154,7 @@ export function createGatewayRouter({ getMode = () => 'mock', env = process.env,
     }
     const out = await run.step('tools/call', () => real.callHidden(cfg, req.body.app, req.body.caller, req.body.tool));
     run.end();
-    res.json({ claim: REAL_CLAIM, reading: READING, app: req.body.app, caller: req.body.caller, tool: req.body.tool, listedFirst: seen.ok, listTrace: seen.trace, ...out, ...runField(run.id) });
+    res.json({ claim: REAL_CLAIM, reading: READING, app: req.body.app, caller: req.body.caller, tool: req.body.tool, listedFirst: seen.ok, listTrace: seen.trace, ...out, hops: hopsOf({ kind: 'call', caller: { id: req.body.caller, label: req.body.caller }, tool: req.body.tool, app: req.body.app, trace: out.trace }, { mode: 'real' }), ...runField(run.id) });
   }));
 
   // The record of one run (rule 27), asked for by the id the run's own answer carried. Only the current mode's runs are answered: a Mock run never comes back as a Real reply
