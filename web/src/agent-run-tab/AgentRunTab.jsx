@@ -6,7 +6,10 @@ import useRevealedHops from "../agent-run/useRevealedHops.js";
 import { nowOf } from "../agent-run/nowLine.js";
 import { governanceOf } from "../agent-run/governance.js";
 import { Json } from "../components/JsonPane.jsx";
+import RunObs from "../components/RunObs.jsx";
+import GatewayTrace from "../gateway-trace/GatewayTrace.jsx";
 import { post } from "../lib/api.js";
+import { headOf } from "../components/RunObs.jsx";
 
 // The reply is derived from the hops (never invented): a deny hop is the refusal, else the reply hop's own note.
 const replyOf = (hops) => {
@@ -53,6 +56,10 @@ const send = async (body) => {
 
 export default function AgentRunTab() {
   const [run, setRun] = useState({ hops: [], key: 0 });
+  const [runHead, setRunHead] = useState(null);   // what the answer said about the run: { runId } | { none: text } | { bad: true }
+  const [trace, setTrace] = useState(null);       // the gateway trace of the last run
+  const [tracePending, setTracePending] = useState(false);
+  const [lastTool, setLastTool] = useState("");
   const [turns, setTurns] = useState([]);
   const [selected, setSelected] = useState(null);
   const live = useRevealedHops({ hops: run.hops, runKey: run.key });
@@ -62,11 +69,14 @@ export default function AgentRunTab() {
     const id = Date.now();
     setTurns((t) => [...t, { id, you: uc.text, working: true }]);
     setSelected(null);
+    setTracePending(true);
     const res = await send({ caller: uc.caller, tool: uc.tool, arguments: uc.args });
     if (res.error) {
+      setTrace(null); setTracePending(false); setRunHead(null);
       setTurns((t) => t.map((x) => (x.id === id ? { id, you: uc.text, who: "Lab", text: res.error, outcome: "DENY" } : x)));
       return;
     }
+    setTrace(res.trace); setTracePending(false); setLastTool(uc.tool); setRunHead(headOf(res));
     setRun((r) => ({ hops: res.hops, key: r.key + 1 }));
     const reply = replyOf(res.hops);
     setTurns((t) => t.map((x) => (x.id === id ? { id, you: uc.text, ...reply, governance: governanceOf(res.hops) } : x)));
@@ -100,7 +110,18 @@ export default function AgentRunTab() {
         hops={run.hops} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)}
         working={live.playing} JsonView={Json} onReplay={live.replay} saveTurns={turns.slice(-1)}
         decision={decision}
-        count={run.hops.length ? `${run.hops.length} hops · ${run.hops.some((h) => h.verdict === "deny") ? "REFUSED" : "ALLOWED"}` : undefined} />}
+        count={run.hops.length ? `${run.hops.length} hops · ${run.hops.some((h) => h.verdict === "deny") ? "REFUSED" : "ALLOWED"}` : undefined}>
+        {/* this lab's own panels (guide section 9): what the gateway did, and what each layer logged for this one run */}
+        {trace && <GatewayTrace exchanges={exchangesOf(trace, lastTool)} source="mock" basisNote="Simulated: this lab's in-process gateway ran the checks in this order, so each decision is what it computed (nothing here was measured on a gateway). It models the claim banner above. Real mode shows the actual gateway." />}
+        <RunObs source="mock" head={tracePending ? null : runHead} loading={tracePending} empty="Nothing has run yet. Run a request and the per-layer record appears here." />
+      </EvidenceColumn>}
     />
   );
+}
+
+// The GatewayTrace prop shape (the same one the Run page builds): { step, title, status, trace }. One exchange: the call
+// the tab just sent, exactly as the gateway answered it (request, response, decisions).
+function exchangesOf(trace, tool) {
+  if (!trace?.request) return [];
+  return [{ step: 1, title: `Gateway check: tools/call ${tool || ""}`.trim(), status: trace.response?.status, trace }];
 }
