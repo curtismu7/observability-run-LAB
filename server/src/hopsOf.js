@@ -1,0 +1,128 @@
+// hopsOf.js — map one run of this lab's own engine (a tools/list or tools/call through the simulated or real aggregate
+// gateway, its trace decisions and its run-observability rows) onto demo-hop/1, so the shared agent-run evidence views
+// (Sequence, Movie reel, Topology, Tokens) can draw it. Same decisions, same words, nothing invented: every hop's
+// request, response, decision and note come from the data the engine already produced (rule: "the reply comes from the
+// evidence"). The old fields in the API response are untouched; this mapper only ADDS a `hops` field.
+//
+// The hop shape and the catalog are vendored from AI-DEMO-Standalone/shared/hop-detail (never edited here).
+// Mock keeps MOCK tokens raw (rule 4); Real redacts (hopDetail's default).
+import { enrichHop, validateHop } from './vendor/hopDetail.mjs';
+import catalog from './vendor/hop-catalog.json' with { type: 'json' };
+
+// Actor ids lanes.js knows. The lab's callers are agents; the members are the resource servers behind the aggregate.
+const ACTOR = {
+  agent: 'agent', traveller: 'agent', kiosk: 'agent',
+  flights: 'api', loyalty: 'api', status: 'api',
+  aggregate: 'gateway', 'member-hop': 'gateway',
+};
+const laneOf = (id) => ACTOR[id] ?? 'gateway';
+
+const firstFail = (trace) => (trace?.decisions || []).find((d) => d.outcome === 'fail') || null;
+const allPass = (trace) => (trace?.decisions || []).every((d) => d.outcome === 'pass');
+
+// The one hop kind per stage of a call, in the order the catalog's reel order expects.
+const KIND = { list: 'tools-list', call: 'tool-call' };
+
+/**
+ * Build the hops for one run. `run` is what the API response carries:
+ *   { kind: 'list'|'call', caller: { id, label }, tool?, args?, view?, member?,
+ *     trace: { request, response, decisions, source }, record?: { rows: [...] } }
+ * `mode` is 'mock' | 'real'. Returns demo-hop/1 hops (every one validates).
+ */
+export function hopsOf(run, { mode = 'mock' } = {}) {
+  const raw = [];
+  const mock = mode === 'mock';
+  const tp = (seed) => `00-${seed.padEnd(32, '0').slice(0, 32)}-0000000000000000-01`;
+  const call = run.kind === 'call';
+  const tool = run.tool || (run.trace?.request?.body?.params?.name ?? '');
+
+  // Hop 1: the agent asks (through the aggregate, or at a member directly).
+  raw.push({
+    n: 1, kind: call ? 'tool-call' : 'tools-list',
+    label: `${run.caller?.label || 'The caller'} asked ${call ? `tools/call for ${tool}` : 'tools/list'}${run.view === 'direct' ? `, using the member ${run.member?.alias || ''} directly` : ' through the aggregate'}.`,
+    from: 'agent', to: 'gateway', verdict: 'ok', mock, traceparent: tp('a1'),
+    request: structuredClone(run.trace?.request ?? {}),
+    response: {},                                   // the ask itself gets no reply yet
+    note: run.view === 'direct' ? 'a member used directly: its own policy is the only gate' : undefined,
+  });
+
+  // The gateway's decisions: one hop per decision the trace holds, in the order the engine ran them.
+  // A pass or info decision folds into the gateway-check hop's stages; a fail becomes the refusal hop.
+  const decisions = run.trace?.decisions ?? [];
+  const fails = decisions.filter((d) => d.outcome === 'fail');
+  const ranChecks = decisions.filter((d) => d.outcome === 'pass' || d.outcome === 'info');
+  const skippedChecks = decisions.filter((d) => d.outcome === 'skipped');
+
+  if (ranChecks.length || fails.length === 0) {
+    // Hop 2: the gateway check. Stages mirror the checks the engine ran; the hop's verdict is the run's.
+    const refused = fails.length > 0;
+    raw.push({
+      n: 2, kind: 'gateway-check',
+      label: 'The aggregate gateway checked the call (its filter chain, in this lab the six checks).',
+      from: 'gateway', to: 'gateway', verdict: refused ? 'deny' : 'ok', mock, traceparent: tp('a2'),
+      request: {}, response: structuredClone(run.trace?.response ?? {}),
+      stages: ranChecks.map((d) => ({ name: d.label || d.id, result: d.outcome === 'pass' ? 'pass' : 'pass', note: d.evidence || '' })),
+      decision: refused
+        ? { outcome: 'DENY', by: 'aggregate gateway', reasons: fails.map((d) => d.evidence || d.label) }
+        : { outcome: 'PERMIT', by: 'aggregate gateway', reasons: ranChecks.map((d) => d.label || d.id) },
+      kv: call ? [['tool', tool]] : undefined,
+      note: (run.trace?.decisions || []).find((d) => d.outcome === 'info')
+        ? 'a check that removed tools from the listing did its job: that is information, not a refusal'
+        : undefined,
+    });
+  }
+
+  // The refusal hop, when the gateway refused (a hidden, unknown or down tool).
+  if (fails.length) {
+    const f = fails[0];
+    raw.push({
+      n: 3, kind: 'tool-refused',
+      label: `Refused: ${f.label || f.id}. ${f.evidence || ''}`,
+      from: 'gateway', to: 'agent', verdict: 'deny', mock, traceparent: tp('a3'),
+      request: {},
+      response: structuredClone(run.trace?.response ?? {}),
+      decision: { outcome: 'DENY', by: 'aggregate gateway', reasons: fails.map((d) => d.evidence || d.label || d.id) },
+    });
+  }
+
+  // The skipped checks: listed after the hops that ran, never faked as run.
+  for (const s of skippedChecks) {
+    raw.push({
+      n: raw.length + 1, kind: 'gateway-check',
+      label: s.label || s.id, from: 'gateway', to: 'gateway', verdict: 'skip', mock,
+      note: s.evidence || 'not run: an earlier check had already stopped the call',
+      request: {}, response: {},
+    });
+  }
+
+  // The reply hop: the agent answers from the run's own result (only when the call was not refused).
+  if (!fails.length) {
+    const text = call
+      ? firstText(run.trace?.response?.body)
+      : `${(run.trace?.response?.body?.tools || []).length} tool(s) listed`;
+    raw.push({
+      n: raw.length + 1, kind: 'agent-reply',
+      label: 'The agent answers from what the run produced.',
+      from: 'agent', to: 'agent', verdict: 'ok', mock, traceparent: tp('a9'),
+      request: {}, response: {},
+      note: text,
+    });
+  }
+
+  return raw.map((h) => enrichHop(h, catalog, {}, { tokens: mock ? 'raw' : 'redact' }));
+}
+
+const firstText = (body) => {
+  const c = body?.result?.content;
+  return Array.isArray(c) ? c.map((x) => (x?.type === 'text' ? x.text : `[${x?.type}]`)).join(' ') : '';
+};
+
+/** The reply the agent column shows, derived from the hops (never invented). */
+export function replyOf(hops) {
+  const denied = hops.find((h) => h.verdict === 'deny');
+  if (denied) return { who: 'Gateway', outcome: 'DENY', text: `I could not complete that. ${denied.narrative || denied.title}. Nothing reached the tool.` };
+  const reply = hops.find((h) => h.kind === 'agent-reply');
+  return { who: 'Agent', outcome: 'PERMIT', text: reply?.note ?? 'Done.' };
+}
+
+export { validateHop, catalog };

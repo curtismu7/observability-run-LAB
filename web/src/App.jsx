@@ -11,6 +11,7 @@ import Gateway from "./pages/Gateway.jsx";
 import ReleaseBanner from "./components/ReleaseBanner.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
 import { useGateway } from "./lib/gateway.js";
+import AgentRunTab from "./agent-run-tab/AgentRunTab.jsx";
 import { CustomerProvider, useCustomer } from "./customer/CustomerConfig.jsx";
 import { PresentBar, PresentProvider, usePresent } from "./present/PresentMode.jsx";
 
@@ -19,7 +20,7 @@ const MODE_LINES = {
   real: "Calls go to the gateway set by OBSRUN_GW_URL with your agent keys; the listing, the refusal words and the per-layer record are what it returns. The callers, the airline words and the run-observability pane are still this lab's; layers the gateway does not report are labelled, never invented.",
 };
 
-const PAGES = [["gateway", "Run"], ["stories", "Stories"], ["limits", "Limits"]];
+const PAGES = [["agent", "Agent run"], ["gateway", "Run"], ["stories", "Stories"], ["limits", "Limits"]];
 const store = {
   read(k) { try { return localStorage.getItem(k); } catch { return null; } },
   write(k, v) { try { localStorage.setItem(k, v); } catch { /* storage may be blocked */ } },
@@ -29,7 +30,7 @@ function Shell() {
   const present = usePresent();
   const customer = useCustomer();
   const [talkOpen, setTalkOpen] = useState(false);
-  const [page, setPage] = useState(() => (PAGES.some(([id]) => id === window.location.hash.slice(1)) ? window.location.hash.slice(1) : "gateway"));
+  const [page, setPage] = useState(() => (PAGES.some(([id]) => id === window.location.hash.slice(1)) ? window.location.hash.slice(1) : "agent"));
   const [theme, setTheme] = useState(() => store.read("observability-run-theme") || "system");
   const [fontStep, setFontStep] = useState(() => { const f = store.read("observability-run.font"); return ["S", "M", "L"].includes(f) ? f : "M"; });
   const [modeInfo, setModeInfo] = useState(null);
@@ -90,6 +91,7 @@ function Shell() {
         <ReleaseBanner source={source} />
         {modeNote && <p className="notice" role="status" data-testid="mode-note">{modeNote}</p>}
         <PresentBar />
+        {page === "agent" && <AgentRunTab />}
         {page === "gateway" && <Gateway gw={gw} modeSource={source} theme={theme} />}
         {page === "stories" && <Stories />}
         {page === "limits" && <Limits />}

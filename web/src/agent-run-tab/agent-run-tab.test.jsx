@@ -1,0 +1,79 @@
+import "@testing-library/jest-dom/vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import AgentRunTab from "./AgentRunTab.jsx";
+
+// The tab's contract: the agent column sends a request, the evidence column draws the hops, the reply is derived from the
+// run (never invented), and a refusal is a hop with a deny verdict (never a missing hop).
+
+
+// Two hop sets shaped exactly like the server's hopsOf output (demo-hop/1, enriched).
+const HOP = (n, over = {}) => ({
+  n, kind: "tool-call", label: `hop ${n}`, from: "agent", to: "gateway", verdict: "ok", mock: true,
+  request: {}, response: {}, title: `H${n}`, narrative: `hop ${n}`, fact: "done",
+  spec: { none: true, why: "test", failure: "test" },
+  ...over,
+});
+const OK_HOPS = [
+  HOP(1, { kind: "tool-call", title: "Call" }),
+  HOP(2, { kind: "gateway-check", title: "Gateway", fact: "filter chain passed" }),
+  HOP(3, { kind: "agent-reply", title: "Reply", fact: "answer shown in the chat", note: "simulated result for flights__book_flight (nothing was run)" }),
+];
+const DENY_HOPS = [
+  HOP(1, { kind: "tool-call", title: "Call" }),
+  HOP(2, { kind: "gateway-check", title: "Gateway", verdict: "deny", fact: "denied", decision: { outcome: "DENY", by: "aggregate gateway", reasons: ["the cap does not allow it"] } }),
+  HOP(3, { kind: "tool-refused", title: "Refused", verdict: "deny", fact: "nothing reached the tool" }),
+];
+
+vi.mock("../lib/api.js", () => ({ post: vi.fn(), get: vi.fn(async () => ({ ok: true, status: 200, data: { source: "mock", realAvailable: false } })) }));
+import { post } from "../lib/api.js";
+
+beforeEach(() => { vi.mocked(post).mockReset(); try { sessionStorage.clear(); } catch { /* none */ } });
+afterEach(cleanup);
+
+describe("Agent run tab", () => {
+  test("starter first; a chip runs the use case and the reply comes from the run's own hops", async () => {
+    post.mockResolvedValueOnce({ ok: true, status: 200, data: { hops: OK_HOPS, run: { id: "call-1" } } });
+    render(<AgentRunTab />);
+    expect(screen.getByTestId("starters")).toHaveTextContent("travel-assistant at Larkspur Air");
+    fireEvent.click(screen.getByRole("button", { name: "book a business seat to Denver for $380" }));
+    expect(post).toHaveBeenCalledWith("/api/gateway/call", expect.objectContaining({ tool: "flights__book_flight", caller: "agent" }));
+    expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent("simulated result for flights__book_flight");
+    expect(screen.getByTestId("decision")).toHaveTextContent("ALLOWED");
+    expect(screen.getByTestId("agent-status")).toHaveTextContent("Done");
+  });
+
+  test("a refusal is a deny hop: the reply says what stopped it, nothing invented", async () => {
+    post.mockResolvedValueOnce({ ok: true, status: 403, data: { hops: DENY_HOPS, run: { id: "call-2" } } });
+    render(<AgentRunTab />);
+    fireEvent.click(screen.getByRole("button", { name: "export every booking on file" }));
+    expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent(/could not complete/i);
+    expect(screen.getByTestId("decision")).toHaveTextContent("REFUSED");
+    expect(screen.getByTestId("agent-status")).toHaveTextContent("Refused");
+  });
+
+  test("a 403 refusal that carries hops is a run: the evidence shows the deny", async () => {
+    post.mockResolvedValueOnce({ ok: false, status: 403, data: { hops: DENY_HOPS, run: { id: "call-403" } } });
+    render(<AgentRunTab />);
+    fireEvent.click(screen.getByRole("button", { name: "export every booking on file" }));
+    expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent(/could not complete/i);
+    expect(screen.getByTestId("decision")).toHaveTextContent("REFUSED");
+    await waitFor(() => expect(screen.getByTestId("evidence-column")).toBeInTheDocument());
+  });
+
+  test("a failed request answers with the server's own words, no reply is invented", async () => {
+    post.mockResolvedValueOnce({ ok: false, status: 500, data: { error: "server_error", message: "the run failed (HTTP 500)" } });
+    render(<AgentRunTab />);
+    fireEvent.click(screen.getByRole("button", { name: "show my upcoming trips" }));
+    expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent(/the run failed/i);
+  });
+
+  test("the evidence column gets the run's hops and the save/replay state", async () => {
+    post.mockResolvedValueOnce({ ok: true, status: 200, data: { hops: OK_HOPS, run: { id: "call-3" } } });
+    render(<AgentRunTab />);
+    fireEvent.click(screen.getByRole("button", { name: "what is the status of my flight to Toronto" }));
+    await screen.findByTestId("turn-answer-text");
+    await waitFor(() => expect(screen.getByTestId("evidence-column")).toBeInTheDocument());
+    expect(within(screen.getByTestId("evidence-column")).getAllByText(/Gateway|Call|Reply/).length).toBeGreaterThan(0);
+  });
+});
