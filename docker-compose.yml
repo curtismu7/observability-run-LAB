@@ -15,7 +15,7 @@ services:
     environment:
       PORT: "7848"
       SHELF_URL: ${SHELF_URL:-https://local.ping-devops.com:8443/demo-shelf}
-      LAB_ALLOWED_HOSTS: ${LAB_ALLOWED_HOSTS:-observability-run-lab.local.ping-devops.com}
+      LAB_ALLOWED_HOSTS: ${LAB_ALLOWED_HOSTS:-observability-run.local.ping-devops.com}
       OBSRUN_GW_URL: ${OBSRUN_GW_URL:-}
       OBSRUN_GW_APPS: ${OBSRUN_GW_APPS:-}
       OBSRUN_GW_VERSION: ${OBSRUN_GW_VERSION:-}
