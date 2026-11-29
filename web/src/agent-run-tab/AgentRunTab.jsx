@@ -74,7 +74,8 @@ export default function AgentRunTab() {
     setSelected(null);
     setTracePending(true);
     const res = await send({ caller: uc.caller, tool: uc.tool, arguments: uc.args });
-    if (res.error) {
+    // A run (hops present) is never an error, even when it is a 403 refusal whose body also carries an error field.
+    if (res.error && !Array.isArray(res.hops)) {
       setTrace(null); setTracePending(false); setRunHead(null);
       setTurns((t) => t.map((x) => (x.id === id ? { id, you: uc.text, who: "Lab", text: res.error, outcome: "DENY" } : x)));
       return;
