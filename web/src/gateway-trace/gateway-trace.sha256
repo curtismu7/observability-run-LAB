@@ -1,5 +1,5 @@
 # sha256 of the files labs copy unchanged into web/src/gateway-trace/ (GatewayTrace.jsx, gateway-trace.css, gateway-trace.test.jsx) and server/src/ (gatewayTrace.js). Re-pin: shasum -a 256 GatewayTrace.jsx gateway-trace.css gatewayTrace.js gateway-trace.test.jsx
-3f6f76d6c621afcb264da335cbea7ca9b70fb51f060d3d99bbd6810022db5b52  GatewayTrace.jsx
+61ed40fe6b470460e821b56497fc31a4a529996325090abc946bf5100659e3b0  GatewayTrace.jsx
 945c779062e2e4bcbfd9a1f225b9f506fa2eb7ac28af61b6f5e110c44f5aa4d8  gateway-trace.css
-c3178e7c5158adc248dc3e5e741b2df7cc38faab7f7141a4cce9514f85ffc42d  gatewayTrace.js
-8821f7a2d508ab01a9aa2ab2012b5d33534e33a35e7035dd8aedfa5e32ef1519  gateway-trace.test.jsx
+62c497b4b00cf5fd44687429bc266049d2cee96eba90384583a1d15304d68f9a  gatewayTrace.js
+d0a15dbb7d9b14d3bc7244946f01b7d2691ab17c5ba79913b683c57b1b57d62d  gateway-trace.test.jsx

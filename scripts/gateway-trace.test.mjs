@@ -1,4 +1,4 @@
-// The "What Privilege did" files (rule 25) are vendored byte-for-byte from the family's shared/gateway-trace and pinned by sha256: a hand-edited or
+// The "What the agent gateway did" files (rule 25) are vendored byte-for-byte from the family's shared/gateway-trace and pinned by sha256: a hand-edited or
 // stale copy fails here. Re-vendor (cp, never edit), then re-pin: cd web/src/gateway-trace && shasum -a 256 GatewayTrace.jsx gateway-trace.css gateway-trace.test.jsx
 // (the server copy server/src/gatewayTrace.js is pinned by the same file).
 import test from 'node:test';

@@ -7,7 +7,7 @@ import { setJsonView } from "../../components/JsonPane.jsx";
 import { gatewayOrigin, mockServer, routeGatewayTo } from "../../testUtil.js";
 import { realTrace } from "../../../../server/src/gatewayTrace.js";
 
-// "What Privilege did" (rule 25) on the page. Mock runs against the real simulated engine (the trace is the one the server built);
+// "What the agent gateway did" (rule 25) on the page. Mock runs against the real simulated engine (the trace is the one the server built);
 // Real is faked at the route, with a trace the shared builder made, so only the wiring is tested here (server/test/gateway-trace.test.js
 // covers what the server puts in a trace).
 beforeEach(() => { window.location.hash = ""; setJsonView("raw"); try { localStorage.clear(); } catch { /* none */ } });
@@ -20,7 +20,7 @@ async function openPage(user) {
   await user.click(await screen.findByRole("link", { name: "Run" }));
 }
 
-describe("What Privilege did: Mock", () => {
+describe("What the agent gateway did: Mock", () => {
   beforeEach(() => { mockServer(); routeGatewayTo(gatewayOrigin()); });
 
   it("shows the listing as soon as the page loads, then the call, each with its request, its reply and its checks", async () => {
@@ -65,7 +65,7 @@ describe("What Privilege did: Mock", () => {
   });
 });
 
-describe("What Privilege did: Real", () => {
+describe("What the agent gateway did: Real", () => {
   const url = "https://gw.example.invalid/full/mcp";
   const key = "Bearer <token, 24 characters, kept on the server>";
   const listTrace = (app, names) => realTrace({

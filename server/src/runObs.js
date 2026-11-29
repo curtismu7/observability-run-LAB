@@ -49,8 +49,18 @@ export function safely(where, fn) {
 
 // ---- Mock: the steps one simulated request computed -------------------------------------------------------------------------------------------------
 const PRODUCT = {
-  agent: 'lab simulated agent caller', privilege: 'lab simulated aggregate policy', gateway: 'lab simulated aggregate gateway', resource: 'lab simulated member server',
+  person: 'lab simulated single sign-on', agent: 'lab simulated agent caller', privilege: 'lab simulated aggregate policy', gateway: 'lab simulated aggregate gateway', resource: 'lab simulated member server',
 };
+
+// The person the agent acts for, and the simulated sign-in that names them. The lab has no sign-in page: this row IS the
+// simulation of one, labelled `simulated` like every mock row. The same person every run, so a presenter can say "Elena
+// again"; the run cannot change who signed in, which is exactly what the row says.
+export const MOCK_PERSON = { id: 'elena.novak', label: 'Elena Novak' };
+const signIn = (at) => ({
+  layer: 'person', product: PRODUCT.person, step: 'sign-in', outcome: 'info', cause: 'sign-in', who: MOCK_PERSON.id,
+  message: `${MOCK_PERSON.label} signed in to Larkspur Air (simulated single sign-on; the lab has no sign-in page, this row is the simulation of one). The agent below acts for this person.`,
+  detail: { person: MOCK_PERSON.id, simulatedSignIn: true, ...(at ? { sso: at } : {}) },
+});
 const where = (view, member) => (view === 'direct' ? `the member ${member.alias} used directly` : 'the aggregate');
 const STAGE_TEXT = { entry: 'entry', 'member-hop': 'member hop (the second check, with the tool\'s own name)', member: 'member (used directly: its own policy only)' };
 
@@ -79,7 +89,7 @@ const ask = (caller, text, detail) => ({
 export function mockListEvents({ cfg, caller, view, member, listed }) {
   const total = (view === 'direct' ? member.tools : cfg.members.flatMap((m) => m.tools)).length;
   const n = listed.tools.length;
-  const ev = [ask(caller, `asked tools/list through ${where(view, member)}.`, { request: 'tools/list', view })];
+  const ev = [signIn(), ask(caller, `asked tools/list through ${where(view, member)}.`, { request: 'tools/list', view })];
   for (const m of listed.members) {
     if (m.status === 'ok') continue;
     ev.push({
@@ -108,7 +118,7 @@ export function mockListEvents({ cfg, caller, view, member, listed }) {
 // tools/call: `out` is what callAggregate or callMember returned; out.trace holds its steps ({ stage, layer, decision }), each one a decision the simulation made.
 export function mockCallEvents({ caller, view, member, tool, args, out }) {
   const argc = args && typeof args === 'object' ? Object.keys(args).length : 0;
-  const ev = [ask(caller, `asked tools/call for ${tool} through ${where(view, member)}, with ${argc > 0 ? `${argc} argument${argc === 1 ? '' : 's'} (the values are never recorded)` : 'no arguments'}.`, { request: 'tools/call', view })];
+  const ev = [signIn(), ask(caller, `asked tools/call for ${tool} through ${where(view, member)}, with ${argc > 0 ? `${argc} argument${argc === 1 ? '' : 's'} (the values are never recorded)` : 'no arguments'}.`, { request: 'tools/call', view })];
   let lookup = false;
   for (const s of out.trace) {
     const at = STAGE_TEXT[s.stage];
@@ -286,7 +296,7 @@ export const NO_RUN = Object.freeze({ run: null, runNote: NO_RUN_BEGAN });
 // ---- The record ----------------------------------------------------------------------------------------------------------------------------------------
 // The collector wants a reason for every layer. In Mock every run has an agent row and a gateway row, so those two reasons are never shown; the other four are.
 const WHY_MOCK = {
-  person: 'This lab has no sign-in and no person: the caller is an agent the simulation names, and it takes no key.',
+  person: 'No sign-in row was computed for this run (a recorder edge, not a model change: in Mock every run starts with the simulated sign-in of Elena Novak, the person the agent acts for).',
   agent: 'No caller asked anything.',
   authorize: 'This lab does not call PingOne Authorize.',
   privilege: 'The simulated policy was not consulted: the call was stopped before any policy check ran (a name no member has, or a member the configuration marks unreachable or needing the caller\'s own sign-in).',

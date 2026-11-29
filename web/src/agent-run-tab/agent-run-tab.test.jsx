@@ -77,3 +77,13 @@ describe("Agent run tab", () => {
     expect(within(screen.getByTestId("evidence-column")).getAllByText(/Gateway|Call|Reply/).length).toBeGreaterThan(0);
   });
 });
+
+// the chain strip: one line, user -> Agent -> ... -> Tool, only what the hops show
+test("the chain strip names the run's participants from the hops, with each verdict as a word", async () => {
+  const { default: ChainStrip } = await import("./ChainStrip.jsx");
+  render(<ChainStrip hops={OK_HOPS} shown={OK_HOPS} />);
+  const strip = screen.getByTestId("chain-strip");
+  expect(strip).toHaveTextContent("Elena Novak");
+  expect(strip).toHaveTextContent(/Agent gateway/);
+  expect(strip).toHaveTextContent("ok");
+});
