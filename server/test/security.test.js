@@ -43,9 +43,9 @@ test('same-origin writes: GET is free; a write needs an Origin equal to Host', a
 });
 
 test('behind the lab-proxy: a write is accepted only with the proxy\'s forwarded origin AND a listed Host', async () => {
-  const env = { LAB_ALLOWED_HOSTS: 'observability-run-lab.local.ping-devops.com' };
+  const env = { LAB_ALLOWED_HOSTS: 'observability-run.local.ping-devops.com' };
   const mw = sameOriginWrites(env);
-  const proxyHost = 'observability-run-lab.local.ping-devops.com:7848';
+  const proxyHost = 'observability-run.local.ping-devops.com:7848';
   const fwd = { 'x-forwarded-host': 'local.ping-devops.com:8443', 'x-forwarded-proto': 'https' };
   const via = (headers, host = proxyHost, m = mw) => run(m, { method: 'POST', headers: { host, ...headers } });
   // what the browser and the proxy really send for a same-origin POST
@@ -73,7 +73,7 @@ test('behind the lab-proxy: a write is accepted only with the proxy\'s forwarded
 test('behind the lab-proxy, end to end: POST /api/mode with the proxy\'s headers reaches the handler, and is refused on a loopback Host', async () => {
   const { startApp } = await import('./helpers.js');
   const { request } = await import('node:http');
-  const app = await startApp({ env: { LAB_ALLOWED_HOSTS: 'observability-run-lab.local.ping-devops.com' } });
+  const app = await startApp({ env: { LAB_ALLOWED_HOSTS: 'observability-run.local.ping-devops.com' } });
   try {
     const post = (host) => new Promise((resolve, reject) => {
       const body = JSON.stringify({ source: 'mock' });
@@ -82,7 +82,7 @@ test('behind the lab-proxy, end to end: POST /api/mode with the proxy\'s headers
         'content-type': 'application/json', 'content-length': Buffer.byteLength(body), connection: 'close' } }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
       r.on('error', reject); r.end(body);
     });
-    assert.equal(await post(`observability-run-lab.local.ping-devops.com:${app.port}`), 200);
+    assert.equal(await post(`observability-run.local.ping-devops.com:${app.port}`), 200);
     assert.equal(await post(`127.0.0.1:${app.port}`), 403);
   } finally { await app.close(); }
 });
