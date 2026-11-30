@@ -12,6 +12,7 @@ import ReleaseBanner from "./components/ReleaseBanner.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
 import { useGateway } from "./lib/gateway.js";
 import AgentRunTab from "./agent-run-tab/AgentRunTab.jsx";
+import Forensics from "./pages/Forensics.jsx";
 import { CustomerProvider, useCustomer } from "./customer/CustomerConfig.jsx";
 import { PresentBar, PresentProvider, usePresent } from "./present/PresentMode.jsx";
 
@@ -20,7 +21,7 @@ const MODE_LINES = {
   real: "Calls go to the gateway set by OBSRUN_GW_URL with your agent keys; the listing, the refusal words and the per-layer record are what it returns. The callers, the airline words and the run-observability pane are still this lab's; layers the gateway does not report are labelled, never invented.",
 };
 
-const PAGES = [["agent", "Agent run"], ["gateway", "Run"], ["stories", "Stories"], ["limits", "Limits"]];
+const PAGES = [["agent", "Agent run"], ["gateway", "Run"], ["forensics", "Forensics"], ["stories", "Stories"], ["limits", "Limits"]];
 const store = {
   read(k) { try { return localStorage.getItem(k); } catch { return null; } },
   write(k, v) { try { localStorage.setItem(k, v); } catch { /* storage may be blocked */ } },
@@ -93,6 +94,7 @@ function Shell() {
         <PresentBar />
         {page === "agent" && <AgentRunTab />}
         {page === "gateway" && <Gateway gw={gw} modeSource={source} theme={theme} />}
+        {page === "forensics" && <Forensics />}
         {page === "stories" && <Stories />}
         {page === "limits" && <Limits />}
       </main>
