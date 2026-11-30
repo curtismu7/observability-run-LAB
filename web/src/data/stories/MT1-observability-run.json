@@ -1,8 +1,13 @@
 {
   "id": "MT1",
   "title": "{{ada}} runs an agent and sees what each layer logged",
-  "demos": ["D128"],
-  "paths": { "main": "Observability run", "alt": "The evidence pane" },
+  "demos": [
+    "D128"
+  ],
+  "paths": {
+    "main": "Observability run",
+    "alt": "The evidence pane"
+  },
   "goal": "{{ada}} wants an agent to act for a Larkspur Air traveller, and {{sam}} wants to see what every layer logged for that one run: agent, gateway, authorize, resource.",
   "obstacle": "When an agent acts across several systems, its actions are spread over many logs. If the run's trail is not shown in one place, nobody can say afterwards what each layer decided, or why. (A lab-invented simulation, shown as simulated.)",
   "control": "The observability run page simulates one agent run and shows the run-observability panel: one row per layer, each with its time, its decision and an origin tag. In Mock every row is computed by this app's simulation and labelled simulated. Nothing here is measured against a real tenant.",
@@ -11,7 +16,7 @@
     {
       "n": 1,
       "title": "Read the label first",
-      "tell": "Every tab carries the banner: this lab simulates the run in this process in Mock; in Real it asks the gateway named in the lab's own settings. The run-observability panel tags each row logged, simulated or not logged, and an INFO row is never shown as a pass.",
+      "tell": "The banner on every page says it: this lab simulates the run in this process in Mock; Real asks the gateway named in the lab's own settings. The evidence pane tags every row logged, simulated or not logged, and an INFO row is never shown as a pass.",
       "say": "Everything on this page is a simulation we are showing, labelled as such.",
       "why": "A simulation without its label reads like a measurement. The tag is what makes the pane honest.",
       "alt": {
@@ -22,61 +27,61 @@
     {
       "n": 2,
       "title": "Send a traveller request",
-      "tell": "Pick a chip, for example the status of a flight to Toronto, or type your own request and press Send. The left column is the agent; the right pane fills with the run.",
-      "say": "The traveller asks in plain words; the agent acts.",
+      "tell": "Pick a chip — “what is the status of my flight to Toronto” — or type what a traveller would say. The left column is the agent; the run starts at once, and Elena Novak's simulated sign-in is the first row: the person the agent acts for.",
+      "say": "The traveller asks in plain words; the agent acts for Elena.",
       "why": "The run starts with a person's request, and the pane is for that one run, not a tail of the log.",
       "alt": {
         "tell": "An empty request is refused with a fixed error and begins no run.",
-        "say": "A request nobody sent leaves no trace, and the lab says so."
+        "say": "A request the lab cannot parse begins no run at all."
       }
     },
     {
       "n": 3,
-      "title": "Read the logs tab",
-      "tell": "The Logs tab lists one row per layer that took part: agent, gateway, authorize, resource. Each row carries its time, its decision (ALLOW, STEP_UP, DENY or INFO) and the raw line, all labelled simulated in Mock.",
-      "say": "The whole run's trail in time order, one row per layer.",
-      "why": "Scattering the trail over product consoles is how a run becomes unexplainable; one pane answers what each layer did.",
+      "title": "Read the chain, then the hops",
+      "tell": "The chain strip at the top is the run in one line — Elena Novak, then Agent gateway, then Agent — each pill carrying its verdict as a word and clicking through to that hop. The Sequence view (or the movie reel, the topology, the tokens) draws the same hops live.",
+      "say": "One run, one line: who took part, and what each hop decided.",
+      "why": "A decision without the exchange that produced it cannot be checked; the chain carries the evidence.",
       "alt": {
-        "tell": "A layer that logged nothing says not logged, and the lab does not invent a row for it.",
-        "say": "Absence is stated, never papered over."
+        "tell": "A refusal shortens the chain at the hop that refused: the run stops there and says so.",
+        "say": "The chain ends where the run ended."
       }
     },
     {
       "n": 4,
-      "title": "Follow the chain",
-      "tell": "The Chain tab shows each hop through the shared gateway trace: the exact request, the exact response and the decisions in between, each marked checked, observed or inferred.",
-      "say": "The trace shows the hops, the logs show the trail; together they explain the run.",
-      "why": "A decision without the exchange that produced it cannot be checked; the chain carries the evidence.",
+      "title": "What the agent gateway did",
+      "tell": "Below the views, the trace names WHICH gateway: in Real the Privilege AI Gateway, in Mock this lab's simulated aggregate. Every check's decision is here with the exact request and the exact response — all seven, in the order the gateway ran them.",
+      "say": "The gateway is the one place every agent call passes; this is what it decided and why.",
+      "why": "Scattering the trail over product consoles is how a run becomes unexplainable; one pane answers what each layer did.",
       "alt": {
-        "tell": "In Real the gateway reports no per-check detail, so decisions are only observed or inferred.",
-        "say": "We say what we read, and no more."
+        "tell": "In Real the gateway reports no per-check detail, so the panel marks its readings inferred and says they are readings.",
+        "say": "Real gives us the exchange; our reading of it is labelled as ours."
       }
     },
     {
       "n": 5,
-      "title": "Read the token",
-      "tell": "The Tokens tab shows the mock-issued token raw and labelled. It is not a real credential and nothing accepts it.",
-      "say": "Tokens are shown raw on purpose; the label keeps it honest.",
-      "why": "Reading claims beats decoding by hand; the label says the token is the lab's, not a tenant's.",
+      "title": "What each layer logged",
+      "tell": "The last panel is the per-layer record: Person, Agent, Authorize, Privilege, Agent gateway, Resource server. Each row carries its time, its decision and its origin — logged, simulated or not logged. Elena's sign-in row is first, labelled simulated: the lab has no sign-in page, and the row says so.",
+      "say": "Four consoles' worth of trail, one pane, every row honestly labelled.",
+      "why": "An INFO row is never counted as a pass, and nothing is shown as logged when it was simulated.",
       "alt": {
-        "tell": "A real token would never be shown raw by the lab; credentials stay write-only.",
-        "say": "Mock tokens are labelled; real credentials are never shown."
+        "tell": "A layer that logged nothing says so in its own lane instead of pretending.",
+        "say": "No news is reported as no news."
       }
     },
     {
       "n": 6,
-      "title": "Try to break the honesty",
-      "tell": "Send an empty request (refused, no run). Send a very long or hostile string (refused or escaped). Switch to Real with no settings (the button explains what to set and the server answers 409). Press Reset (the run history clears).",
-      "say": "Every unhappy path ends in a named message, never a fake success.",
-      "why": "A demo that cannot fail honestly cannot be trusted when it succeeds.",
+      "title": "Break it: the hidden tool",
+      "tell": "Pick the case that stops — “export every booking on file”, a tool the caller was never shown. The chain shortens at the refusing hop, the verdict banner says REFUSED, the gateway trace shows the FAIL at the aggregate cap, and the reply says nothing reached the tool.",
+      "say": "Hiding by omission is not enough: calling the hidden name is refused again, and the run shows it.",
+      "why": "Every unhappy path ends in a named refusal, never a fake success.",
       "alt": {
-        "tell": "Without these guards, a failed run would look like a quiet success in the pane.",
-        "say": "The fail-closed paths are part of the demo."
+        "tell": "Send an empty request (refused, no run). Send a very long or hostile string (refused or escaped).",
+        "say": "The lab refuses what it cannot parse, in the same words every time."
       }
     }
   ],
   "proof": {
-    "main": "The run-observability panel shows the run with one row per layer, each tagged simulated in Mock, and the raw stdout line format is documented in the README.",
-    "alt": "The Chain tab shows the hops with checked decisions in Mock; in Real only observed or inferred."
+    "main": "The per-layer record shows the run with one row per layer, each tagged simulated in Mock — Elena's sign-in first — and the raw stdout line format is documented in the README.",
+    "alt": "The gateway trace shows all seven checks for the hidden-tool call, with the FAIL at the aggregate cap and the run marked REFUSED."
   }
 }
