@@ -20,8 +20,8 @@ describe("Stories page and presenter mode", () => {
     await user.selectOptions(screen.getByLabelText("Vertical"), "airlines");
     expect(panel).toHaveTextContent("Marlow runs an agent and sees what each layer logged");
     expect(panel).not.toHaveTextContent("⟨missing");
-    await user.click(screen.getByRole("button", { name: /^6\s*Try to break the honesty/ }));
-    expect(panel).toHaveTextContent("Try to break the honesty");
+    await user.click(screen.getByRole("button", { name: /^6\s*Break it: the hidden tool/ }));
+    expect(panel).toHaveTextContent("Break it: the hidden tool");
     await user.click(screen.getByRole("button", { name: "The evidence pane" }));
     expect(panel).not.toHaveTextContent("⟨missing");
   });
