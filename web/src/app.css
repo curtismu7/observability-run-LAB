@@ -2,34 +2,6 @@
    which main.jsx loads first. The tokens below name this app's status colours in terms of the shared ones; no colour is written
    here. No purple: severity is always a word beside the colour (High, Warn, Info). */
 :root {
-  /* final-ui wave 5 (spec 2026-11-29 section 2), lab-owned until the shared wave lands: the NEW tokens with the
-     approved mock stylesheet's values. When shared/ gains them canonically this block shrinks to aliases. */
-  --link: #12538d;
-  --accent-line: #d20e0f;
-  --hairline: color-mix(in srgb, var(--muted) 28%, transparent);
-  --status-deny: var(--danger-text);
-  --ok-bg: color-mix(in srgb, var(--status-ok) 8%, var(--surface));
-  --warn-bg: var(--surface-2);
-  --info-bg: color-mix(in srgb, var(--status-info) 10%, var(--surface));
-  --deny-bg: var(--accent-soft);
-  --shell-edge: transparent;
-  --node-rest: transparent;
-  --flow-canvas: var(--surface-2);
-  --flow-beam-idle: color-mix(in srgb, var(--muted) 55%, transparent);
-  --flow-beam-seen: var(--status-info);
-  --flow-glow: 25%;
-  --on-box-line: #fca5a5;
-  --on-box-mock: #fcd38a;
-  --on-box-real: #9fe3b9;
-  --fs-xs: 0.8125rem; --fs-sm: 0.875rem; --fs-md: 1rem; --fs-lg: 1.2rem; --fs-xl: 1.44rem; --fs-2xl: 1.728rem;
-  --w-regular: 400; --w-semi: 600; --w-bold: 700;
-  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
-  --r-sm: 6px; --r-md: 10px; --r-lg: 14px; --r-pill: 999px;
-  --t-micro: 120ms; --t-short: 220ms; --t-long: 420ms;
-  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --lh-body: 1.55; --lh-tight: 1.2;
-  --z-dock: 300; --z-modal: 400; --z-toast: 500; --z-tip: 600;
-  /* dark equivalents (both blocks equal, spec section 2) */
   --ok: var(--status-ok);
   --hold: var(--status-warn);
   --deny: var(--danger-text);
@@ -38,32 +10,6 @@
   --hold-wash: color-mix(in srgb, var(--status-warn) 14%, var(--surface));
   --deny-wash: var(--accent-soft);
   --info-wash: color-mix(in srgb, var(--status-info) 12%, var(--surface));
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --link: #8fbcff;
-    --accent-line: #fca5a5;
-    --ok-bg: color-mix(in srgb, var(--status-ok) 18%, var(--surface-2));
-    --warn-bg: var(--surface-2);
-    --info-bg: color-mix(in srgb, var(--status-info) 18%, var(--surface-2));
-    --deny-bg: var(--accent-soft);
-    --shell-edge: color-mix(in srgb, var(--on-box) 18%, transparent);
-    --node-rest: color-mix(in srgb, var(--on-box) 26%, transparent);
-    --flow-canvas: #102840;
-  }
-}
-
-:root[data-theme="dark"] {
-  --link: #8fbcff;
-  --accent-line: #fca5a5;
-  --ok-bg: color-mix(in srgb, var(--status-ok) 18%, var(--surface-2));
-  --warn-bg: var(--surface-2);
-  --info-bg: color-mix(in srgb, var(--status-info) 18%, var(--surface-2));
-  --deny-bg: var(--accent-soft);
-  --shell-edge: color-mix(in srgb, var(--on-box) 18%, transparent);
-  --node-rest: color-mix(in srgb, var(--on-box) 26%, transparent);
-  --flow-canvas: #102840;
 }
 
 :root {
@@ -191,23 +137,6 @@ main:focus:not(:focus-visible) { outline: none; }
    Overrides for the vendored sheets until the shared wave lands. */
 .sq-scroll { max-height: none; }
 .dk-passport-list { max-height: none; }
-
-/* final-ui wave 5 (spec section 3.1): a selection is a neutral fill, a red underline and bold. Red never fills a selection. */
-button[aria-selected="true"],
-button[aria-pressed="true"],
-.mode-toggle button[aria-pressed="true"] {
-  background: var(--surface-2);
-  color: var(--text);
-  font-weight: var(--w-bold, 700);
-  box-shadow: inset 0 -3px 0 var(--accent-line);
-  border-color: var(--text);
-}
-
-/* final-ui wave 5 (spec section 2.2): links get their own token; visited never purple. */
-a, a:visited { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
-::selection { background: color-mix(in srgb, var(--status-info) 28%, transparent); color: var(--text); }
-html { scrollbar-color: color-mix(in srgb, var(--muted) 60%, transparent) transparent; }
-input, textarea { caret-color: var(--accent-line); }
 
 /* final-ui wave 5 (spec section 2.4): [hidden] always wins, with equal-specificity variants (last rule of the lab sheet). */
 [hidden], .seg[hidden], .notice[hidden], .card[hidden], .modal-scrim[hidden], .float[hidden], .pop[hidden], .sheet[hidden], .beat[hidden], .detail-body[hidden], .card[hidden] .detail-body {
