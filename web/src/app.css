@@ -142,3 +142,24 @@ main:focus:not(:focus-visible) { outline: none; }
 [hidden], .seg[hidden], .notice[hidden], .card[hidden], .modal-scrim[hidden], .float[hidden], .pop[hidden], .sheet[hidden], .beat[hidden], .detail-body[hidden], .card[hidden] .detail-body {
   display: none;
 }
+
+/* ---- Forensics tab (the rogue-agent act): tokens only ---- */
+.forensics__controls { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: end; }
+.forensics__controls label { display: flex; flex-direction: column; gap: 0.2rem; font-size: var(--fs-sm, 0.875rem); color: var(--muted); }
+.forensics__table { border-collapse: collapse; min-width: 54rem; }
+.forensics__table th, .forensics__table td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; font-size: var(--fs-sm, 0.875rem); }
+.forensics__table tr[data-incident] td { background: var(--deny-bg, var(--accent-soft)); }
+.forensics__scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-md, 10px); padding: 0.25rem; background: var(--surface); }
+.forensics__chip { display: inline-flex; align-items: center; gap: 6px; font: var(--w-semi, 600) var(--fs-xs, 0.8125rem)/1 var(--font-primary); padding: 4px 9px; border-radius: var(--r-pill, 999px); border: 1px solid currentColor; white-space: nowrap; }
+.forensics__chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.forensics__chip--ok { color: var(--status-ok); background: var(--ok-bg, var(--surface)); }
+.forensics__chip--deny { color: var(--status-deny, var(--danger-text)); background: var(--deny-bg, var(--accent-soft)); }
+.forensics__chip--deny::before { border-radius: 2px; }
+.forensics__chip--neutral { color: var(--muted); background: var(--surface-2); }
+.forensics__kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px var(--s-4, 16px); margin: 0.5rem 0 1rem; font-size: var(--fs-sm, 0.875rem); }
+.forensics__kv dt { color: var(--muted); font-weight: var(--w-semi, 600); }
+.forensics__kv dd { margin: 0; overflow-wrap: anywhere; }
+.forensics__notice { border: 1px solid var(--status-warn); background: var(--warn-bg, var(--surface-2)); border-radius: var(--r-md, 10px); padding: 0.6rem 0.9rem; }
+.forensics__warn { border: 1px solid var(--status-warn); background: var(--warn-bg, var(--surface-2)); border-radius: var(--r-md, 10px); padding: 0.5rem 0.8rem; }
+.forensics__empty { border: 1.5px dashed var(--border); border-radius: var(--r-md, 10px); padding: 1.25rem 1.5rem; color: var(--muted); }
+.forensics__note { margin-top: 0.75rem; }

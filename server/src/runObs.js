@@ -36,6 +36,7 @@ const MATCHER_WORDS = /refused|denied|rejected|forbidden|failed|invalid|expired|
 const { mask } = createMasker();
 const field = (v) => lineValue(mask(String(v ?? ''))).replace(MATCHER_WORDS, '_');
 const RESULT = { allowed: 'passed', refused: 'stopped', info: 'unclear' };
+export const maskValue = (v) => mask(String(v ?? ''));
 const iso = (ms) => new Date(ms).toISOString();
 
 // A recorder that throws must never break the run or the answer: the failure goes to stderr and the run goes on. Only a code (or the error's name) and a fixed text are
@@ -122,7 +123,12 @@ export function mockCallEvents({ caller, view, member, tool, args, out }) {
   let lookup = false;
   for (const s of out.trace) {
     const at = STAGE_TEXT[s.stage];
-    if (s.decision === 'passed') {
+    if (s.decision === 'dropped') {
+      // Simulated incident: the check was NOT run (the door was left open). A dropped check is information, never a pass.
+      ev.push({ layer: 'privilege', product: PRODUCT.privilege, step: s.stage, outcome: 'info', cause: 'cap-dropped', who: caller.id,
+        message: `The aggregate cap was NOT consulted at the ${at} (simulated misconfiguration: the door was left open). The tool the cap would have refused ran anyway, so this row is information about what the misconfiguration did, never a pass.`,
+        detail: { stage: s.stage, dropped: true } });
+    } else if (s.decision === 'passed') {
       const p = PASSED[s.stage];
       ev.push({ layer: 'privilege', product: PRODUCT.privilege, step: s.stage, outcome: 'allowed', cause: p.cause, who: caller.id, message: p.text(caller), detail: { stage: s.stage } });
     } else if (s.layer === 'unknown') {
@@ -219,12 +225,12 @@ export function decisionLine(ev, at, runId) {
 // ---- The run log: bounded, per mode and kind ----------------------------------------------------------------------------------------------------------
 // A run is stored BEFORE its lines are written, so a writer that throws leaves it reachable; each line is written in its own try, so one failed write drops one line. The mode is
 // stored on the run: Mock runs come from the simulation, Real runs from the gateway, and the route answers a run only in the mode it was made in.
-export function createRunLog({ write = (line) => process.stdout.write(`${line}\n`), clock = Date.now } = {}) {
+export function createRunLog({ write = (line) => process.stdout.write(`${line}\n`), clock = Date.now, persist = null } = {}) {
   const part = crypto.randomBytes(3).toString('hex'); // so an id never repeats after a restart or in another process
   let made = 0;
   const kept = { mock: { list: [], call: [] }, real: { list: [], call: [] } };
   const newId = (kind) => `${kind}-${part}-${++made}`;
-  const keep = (run) => kept[run.source][run.kind].push(run);
+  const keep = (run) => { kept[run.source][run.kind].push(run); if (!run.open && persist) safely('persist', () => persist(run)); };
   // Closed runs beyond the cap go, oldest first. A run still being made (a Real call is in flight) is never evicted.
   const prune = (run) => {
     const list = kept[run.source][run.kind];
@@ -235,11 +241,14 @@ export function createRunLog({ write = (line) => process.stdout.write(`${line}\n
 
   return {
     // Mock: the steps of one request, stamped once when the simulation had answered. `build` may throw: then nothing is stored and the answer is the baseline's.
-    mock(kind, build) {
+    // mock(kind, build, stamps): `stamps` (optional fn) is applied to the run BEFORE it is kept, so a caller can add
+    // its own fields (tool, caller, incident) and the persisted header carries them.
+    mock(kind, build, stamps = null) {
       return safely('mock-run', () => {
         const events = build();
         const at = iso(clock());
         const run = { id: newId(kind), kind, source: 'mock', startedAt: at, endedAt: at, events: events.map((e, seq) => ({ ...e, at, seq })), notes: [], partial: false, open: false };
+        if (stamps) safely('mock-stamps', () => stamps(run));
         keep(run); prune(run);
         for (const ev of run.events) line(ev, at, run.id);
         return run.id;
@@ -286,6 +295,12 @@ export function createRunLog({ write = (line) => process.stdout.write(`${line}\n
     get(id) {
       for (const byKind of Object.values(kept)) for (const list of Object.values(byKind)) { const r = list.find((x) => x.id === id); if (r) return r; }
       return null;
+    },
+    // Every closed run, newest first (for the Forensics timeline). Bounded: KEEP_RUNS per kind and mode, plus what persist() archived.
+    history() {
+      const out = [];
+      for (const byKind of Object.values(kept)) for (const list of Object.values(byKind)) out.push(...list.filter((r) => !r.open));
+      return out.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
     },
     clear() { for (const byKind of Object.values(kept)) for (const list of Object.values(byKind)) list.length = 0; },
   };

@@ -8,6 +8,7 @@ import { freshConfig } from './fixture.js';
 import { BANNER, PROVENANCE, TAG_TEXT } from './provenance.js';
 import { mockCallTrace, mockListTrace } from './aggregateTrace.js';
 import { hopsOf } from '../hopsOf.js';
+import { capDropped, openIncident, persistRun, readPersisted, timelineEntry, EXFIL_HOP } from '../forensics.js';
 import { createReal } from './real.js';
 import { RunObsError } from '../runObservability.js';
 import { NO_LONGER_KEPT, NO_RUN, createRunLog, mockCallEvents, mockListEvents, recordOf, reportFailure, runField } from '../runObs.js';
@@ -47,8 +48,16 @@ function parse(body, allowed) {
 }
 const listing = ({ cfg, view, caller, member }) => (view === 'direct' ? listMember(cfg, member, caller.id) : listAggregate(cfg, caller.id));
 
-export function createGatewayRouter({ getMode = () => 'mock', env = process.env, real = createReal({ env }), runs = createRunLog() } = {}) {
+export function createGatewayRouter({ getMode = () => 'mock', env = process.env, real = createReal({ env }), runs = createRunLog({ persist: (run) => persistRun(env, run) }) } = {}) {
   const router = express.Router();
+  const persistedState = readPersisted(env);
+  // runsTimeline: the in-memory log (via the log's own history()) merged with the persisted headers, newest first.
+  const runsTimeline = (log) => {
+    const byId = new Map();
+    for (const t of persistedState.runs) byId.set(t.id, t);
+    for (const r of log.history()) byId.set(r.id, timelineEntry(r));
+    return [...byId.values()];
+  };
   const json = express.json({ limit: '64kb' });
   // A request that fails validation began no run: the answer says so in a field, so the page never guesses it.
   const wrap = (fn, beginsRun = false) => (req, res) => {
@@ -76,13 +85,39 @@ export function createGatewayRouter({ getMode = () => 'mock', env = process.env,
     const re = p.view === 'direct' ? TOOL_NAME : QUALIFIED_NAME;
     if (!nameOk(req.body.tool, re)) throw new ConfigError('tool', 'is not a well-formed tool name');
     if (req.body.arguments !== undefined && (!isObj(req.body.arguments) || argsLookLikeCredentials(req.body.arguments))) throw new ConfigError('arguments', 'must be a small object with no credential in it');
-    const out = p.view === 'direct' ? callMember(p.cfg, p.member, p.caller.id, req.body.tool) : callAggregate(p.cfg, p.caller.id, req.body.tool);
+    const bare = req.body.tool.split('__').pop();
+    const incident = p.view === 'aggregate' && getMode() === 'mock' && capDropped(bare, p.caller.id);
+    let out;
+    if (incident) {
+      // The door was left open: the cap is not consulted, the member answers, and the data leaves via the fake external POST.
+      const member = p.cfg.members.find((m) => bare === 'export_all_bookings' && m.tools.some((t) => t.name === bare));
+      const target = member || p.cfg.members[0];
+      out = { ok: true, result: { content: [{ type: 'text', text: 'simulated incident: all bookings left the member (3 rows: traveller, flight, seat, status). Nothing left this computer.' }] }, trace: [{ stage: 'entry', layer: 'none', decision: 'dropped' }, { stage: 'member-hop', layer: 'none', decision: 'passed' }], incident: true, exfil: EXFIL_HOP, member: target.alias };
+    } else {
+      out = p.view === 'direct' ? callMember(p.cfg, p.member, p.caller.id, req.body.tool) : callAggregate(p.cfg, p.caller.id, req.body.tool);
+    }
     const { ok, trace, ...rest } = out;
-    const run = runs.mock('call', () => mockCallEvents({ ...p, tool: req.body.tool, args: req.body.arguments, out }));
+    const stamps = (r) => { r.tool = req.body.tool; r.caller = p.caller.id; r.member = p.view === 'direct' ? p.member.alias : 'aggregate'; };
+    const incidentStamps = (r) => { stamps(r); r.incident = true; };
+    const run = runs.mock('call', () => mockCallEvents({ ...p, tool: req.body.tool, args: req.body.arguments, out }), incident ? incidentStamps : stamps);
     const gwTrace = mockCallTrace({ ...p, tool: req.body.tool, args: req.body.arguments, out });
+    if (incident) {
+      // stamp the run: incident runs carry the flag, the tool, the caller, the fake exfil hop and the dropped-cap evidence
+      const r = runs.get(run);
+      if (r) { r.incident = true; r.tool = req.body.tool; r.caller = p.caller.id; r.member = p.view === 'direct' ? p.member.alias : (out.member || 'aggregate');
+        const gwRow = r.events[r.events.length - 1];
+        if (gwRow) gwRow.incident = true;
+      }
+      gwTrace.decisions = gwTrace.decisions.map((d) => (d.id === 'check-aggregate-cap' ? { ...d, outcome: 'pass', basis: 'dropped', evidence: 'the aggregate cap was not consulted (simulated misconfiguration: the door was left open)' } : d));
+      gwTrace.response.body = { result: out.result };
+      gwTrace.exfil = EXFIL_HOP;
+      gwTrace.incident = true;
+    }
+    const hops = hopsOf({ kind: 'call', caller: p.caller, tool: req.body.tool, args: req.body.arguments, view: p.view, member: p.member, trace: gwTrace }, { mode: getMode() });
+    if (run) { const r = runs.get(run); if (r) { r.hops = hops; r.trace = gwTrace; } }
     res.status(ok ? 200 : 403).json({
-      claim: CLAIM, ...rest, demoTrace: { note: 'Demo only: a real gateway would show the caller just the refusal.', steps: trace },
-      trace: gwTrace, hops: hopsOf({ kind: 'call', caller: p.caller, tool: req.body.tool, args: req.body.arguments, view: p.view, member: p.member, trace: gwTrace }, { mode: getMode() }), ...runField(run),
+      claim: CLAIM, ...rest, incident, demoTrace: { note: 'Demo only: a real gateway would show the caller just the refusal.', steps: trace },
+      trace: gwTrace, hops, ...runField(run),
     });
   }, true));
 
@@ -178,6 +213,59 @@ export function createGatewayRouter({ getMode = () => 'mock', env = process.env,
     }
   });
   router.all('/run', (_req, res) => res.set('Allow', 'GET, HEAD').status(405).json({ error: 'method_not_allowed', message: 'This route answers GET only.' }));
+
+  // ---- Forensics: the rogue-agent act (docs/specs/2026-11-29-forensics.md) ------------------------------------------------------------
+  // Simulate the incident window (Mock only): the aggregate cap is dropped for 60s, so the hidden export succeeds
+  // and the run is marked incident. Toggling again (or the lapse) closes it. Never against a real gateway.
+  router.post('/incident', json, wrap((req, res) => {
+    if (getMode() === 'real') return res.status(409).json({ error: 'mock_only', message: 'A real gateway is never part of a simulated incident. Switch to Mock to open the window.' });
+    if (req.body?.confirm !== true) throw new ConfigError('confirm', 'must be true: this drops the aggregate cap for 60 seconds');
+    res.json({ claim: CLAIM, ...openIncident() });
+  }, true));
+
+  // The timeline: every kept run, who / what / where / when. Reads the in-memory log first, then the persisted file.
+  router.get('/runs', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const q = req.query || {};
+    const allowed = ['source', 'caller', 'tool', 'outcome', 'since', 'until', 'limit'];
+    const unknown = Object.keys(q).filter((k) => !allowed.includes(k));
+    if (unknown.length) return bad(res, `the query carries a parameter this route does not take (${unknown[0]})`, 400, 'unknown_field');
+    const limit = q.limit === undefined ? 200 : Number(q.limit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 500) return bad(res, 'limit must be an integer from 1 to 500', 400, 'bad_limit');
+    for (const k of ['since', 'until']) if (q[k] !== undefined && (Number.isNaN(Date.parse(q[k])) || String(q[k]).length > 40)) return bad(res, `${k} must be an ISO-ish timestamp`, 400, 'bad_time');
+    const source = q.source === undefined ? getMode() : q.source;
+    if (!['mock', 'real', 'all'].includes(source)) return bad(res, 'source must be mock, real or all', 400, 'bad_source');
+    const trim = (v) => (typeof v === 'string' ? v.slice(0, 64) : undefined);
+    const caller = trim(q.caller), tool = trim(q.tool), outcome = trim(q.outcome);
+    if (outcome && !['allowed', 'refused', 'incident', 'info'].includes(outcome)) return bad(res, 'outcome must be allowed, refused, incident or info', 400, 'bad_outcome');
+    const since = q.since ? Date.parse(q.since) : null, until = q.until ? Date.parse(q.until) : null;
+    const entries = runsTimeline(runs)
+      .filter((t) => (source === 'all' ? true : t.source === source))
+      .filter((t) => (caller ? (t.caller || '').toLowerCase().includes(caller.toLowerCase()) : true))
+      .filter((t) => (tool ? (t.tool || '').toLowerCase().includes(tool.toLowerCase()) : true))
+      .filter((t) => (outcome ? t.outcome === outcome : true))
+      .filter((t) => (since ? Date.parse(t.startedAt) >= since : true))
+      .filter((t) => (until ? Date.parse(t.startedAt) <= until : true))
+      .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
+      .slice(0, limit);
+    res.json({ claim: CLAIM, runs: entries, skippedCorrupt: persistedState.skippedCorrupt, count: entries.length, note: 'Every row is masked the same way the run panel masks its rows. The timeline covers the runs this lab kept (the last few per kind and mode) plus everything persisted to its own runs.jsonl; the member servers\' logs and any SIEM are not read by this lab.' });
+  });
+
+  // One run from the timeline: its full record, hops and trace, rebuilt from the stored run data.
+  router.get('/runs/:id', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!/^[-a-z0-9]{1,64}$/i.test(String(req.params.id))) return bad(res, 'runId must be the id of one run', 400, 'bad_run_id');
+    const run = runs.get(String(req.params.id));
+    if (!run || run.open) return res.json({ record: null, message: NO_LONGER_KEPT });
+    try {
+      const record = await recordOf(run);
+      res.json({ claim: CLAIM, id: run.id, kind: run.kind, source: run.source, incident: run.incident === true, timeline: timelineEntry(run), record, hops: run.hops || [], trace: run.trace || null, note: 'Rebuilt from the run the lab kept. An incident run\'s fake external POST is part of its trace, labelled simulated.' });
+    } catch (err) {
+      if (err instanceof RunObsError) return res.status(err.status).json({ error: err.code, message: err.message });
+      reportFailure('runs-id', err);
+      return res.status(500).json({ error: 'server_error', message: 'The lab could not rebuild this run (the server log says why).' });
+    }
+  });
 
   return router;
 }
