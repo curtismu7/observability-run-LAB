@@ -189,21 +189,17 @@ textarea {
   caret-color: var(--accent-line);
 }
 
-/* Simulation or status banner, shown on every page. */
+/* Legacy simulation banner: rule 2 (2026-11-28) replaces it with the mode modal, but five shipped
+   in-repo apps (standalone/ap-*) still render it. Kept one more wave, stripeless (rule S1), until
+   those apps migrate; labs that removed the banner are unaffected. */
 .banner {
   margin: 12px 0 0;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-left: 4px solid var(--accent);
   border-radius: 8px;
   background: var(--surface-2);
   color: var(--text);
   font-size: 0.8125rem;
-}
-
-/* Live mode: the banner edge changes colour so a live page never looks simulated. */
-.banner[data-state="live"] {
-  border-left-color: var(--focus);
 }
 
 /* Controls: every unselected control has a visible border. */
@@ -390,7 +386,7 @@ button[aria-pressed="true"] {
   border-left-width: var(--dg-stripe);
 }
 .dg-node strong { font-weight: 700; }
-.dg-node span { font-size: 0.75rem; overflow-wrap: anywhere; color: var(--text-body); }
+.dg-node span { font-size: 0.8125rem; overflow-wrap: anywhere; color: var(--text-body); }
 .dg-node.hot { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .dg-dark  { border-left-color: var(--dg-dark); }
 .dg-blue  { border-left-color: var(--dg-blue); }
@@ -401,7 +397,8 @@ button[aria-pressed="true"] {
 .dg-now {
   background: var(--surface-2);
   color: var(--text);
-  border-left: 4px solid var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
   padding: 6px 10px;
 }
 .dg-now b { color: var(--accent); }
@@ -433,7 +430,7 @@ button[aria-pressed="true"] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text);
 }
@@ -485,7 +482,7 @@ button[aria-pressed="true"] {
   border-radius: 999px;
   background: var(--surface-2);
   color: var(--text);
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   margin-left: 0.25rem;
 }
@@ -514,7 +511,6 @@ button[aria-pressed="true"] {
   margin: 0 0 1rem;
   padding: 0.9rem 1.1rem;
   border: 1px solid var(--border);
-  border-left: 5px solid var(--accent);
   border-radius: 10px;
   background: var(--surface);
 }
@@ -528,7 +524,7 @@ button[aria-pressed="true"] {
 
 .story__eyebrow {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--danger-text);
@@ -593,7 +589,7 @@ button[aria-pressed="true"] {
   border-radius: 999px;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .story__step[aria-pressed="true"] .story__n {
@@ -607,7 +603,7 @@ button[aria-pressed="true"] {
   border-radius: 999px;
   border: 1px solid var(--status-warn);
   color: var(--status-warn);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 700;
 }
 
@@ -622,9 +618,9 @@ button[aria-pressed="true"] {
 
 .story__say {
   padding: 0.4rem 0.7rem;
-  border-left: 4px solid var(--accent);
+  border: 1px solid var(--hairline);
   background: var(--surface-2);
-  border-radius: 0 6px 6px 0;
+  border-radius: var(--r-sm);
 }
 
 .story__why {
@@ -648,7 +644,7 @@ button[aria-pressed="true"] {
   border-radius: 4px;
   background: var(--accent-soft);
   color: var(--danger-text);
-  font: 0.8em var(--font-mono);
+  font: 0.8125rem var(--font-mono);
 }
 
 .story__body {
@@ -702,6 +698,173 @@ button[aria-pressed="true"] {
 
 .mode-toggle button:focus-visible {
   outline-offset: -3px;
+}
+
+/* ===== Final-UI shell block (W4, spec 2026-11-29-final-ui-standard §5; values from docs/final-ui-standard/assets/final-ui.css) =====
+   The mock's `.shell` is the shared `.shell-bar`. Sizing follows the bar's own width
+   (container query), so a preview frame and the live bar agree: 56px one row from 900px up,
+   at most 64px at 375px (nav and tools collapse into a menu sheet below 600px). */
+.shell-bar {
+  container: shell / inline-size;
+}
+.shell-bar .seg {
+  background: color-mix(in srgb, var(--on-box) 8%, transparent);
+  border-color: color-mix(in srgb, var(--on-box) 30%, transparent);
+}
+.shell-bar .seg button {
+  color: color-mix(in srgb, var(--on-box) 80%, transparent);
+}
+.shell-bar .seg button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--on-box) 16%, transparent);
+  color: var(--on-box);
+  box-shadow: inset 0 -3px 0 var(--on-box-line);
+}
+/* Transparent bar buttons (tbtn) and the mode chip. */
+.shell-bar .tbtn {
+  background: transparent;
+  color: var(--on-box);
+  border: 1px solid color-mix(in srgb, var(--on-box) 30%, transparent);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+.shell-bar .tbtn:hover {
+  background: color-mix(in srgb, var(--on-box) 10%, transparent);
+}
+.shell-bar .tbtn--icon { padding-inline: 9px; }
+.shell-bar .tbtn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--on-box) 16%, transparent);
+  box-shadow: inset 0 -3px 0 var(--on-box-line);
+}
+.shell-bar .tbtn.shell__menu { display: none; }
+.mode-chip {
+  font: var(--w-bold) var(--fs-xs)/1 var(--font-primary);
+  letter-spacing: 0;
+  padding: 5px 8px;
+  border-radius: var(--r-pill);
+  border: 1px solid currentColor;
+}
+.mode-chip[data-mode="mock"] { color: var(--on-box-mock); }
+.mode-chip[data-mode="real"] { color: var(--on-box-real); }
+.shell-bar .ic { width: 1.25em; height: 1.25em; flex: none; vertical-align: -0.25em; }
+@container shell (min-width: 600px) {
+  .shell-bar .seg button { min-height: 32px; padding-block: 5px; }
+  .shell-bar .tbtn { min-height: 36px; padding-block: 6px; }
+}
+@container shell (min-width: 600px) and (max-width: 1199px) {
+  .tbtn__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .shell-bar .tbtn--squeeze { padding-inline: 9px; }   /* labels hidden: icon-width buttons keep the bar on one row at 900 */
+}
+@container shell (max-width: 599px) {
+  .shell-bar__nav, .shell-bar .hide-sm { display: none; }
+  .shell-bar .tbtn.shell__menu { display: inline-flex; }
+  .shell-bar .seg button { padding-inline: 8px; }
+}
+/* Segmented control (mock stylesheet §5): the neutral container the Mode control and sheet groups use. */
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--control-bg, var(--surface-2));
+}
+.seg button {
+  border: 0;
+  background: transparent;
+  min-height: 34px;
+  padding: 7px 12px;
+  border-radius: 7px;
+  font-weight: var(--w-semi);
+  color: var(--muted);
+}
+.seg button[aria-pressed="true"],
+.seg button[aria-selected="true"] {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: inset 0 -3px 0 var(--accent-line);
+  font-weight: var(--w-bold);
+}
+/* View menu popover and the phone menu sheet: panels in page colours, outside the dark bar. */
+.pop {
+  position: absolute;
+  z-index: var(--z-dock);
+  width: max-content;
+  max-width: min(21rem, calc(100vw - 32px));
+  background: var(--surface);
+  color: var(--text-body);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-1);
+  padding: var(--s-3) var(--s-4);
+  display: grid;
+  gap: var(--s-3);
+}
+.pop__row { display: grid; gap: 6px; }
+.sheet {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-1);
+  padding: var(--s-3) max(16px, env(safe-area-inset-left, 0px)) var(--s-4);
+  display: grid;
+  gap: var(--s-4);
+}
+.sheet__nav { display: grid; gap: 2px; }
+.sheet__nav a {
+  color: var(--text);
+  text-decoration: none;
+  font-weight: var(--w-semi);
+  padding: 11px 12px;
+  border-radius: var(--r-sm);
+  min-height: 44px;
+}
+.sheet__nav a[aria-current="page"] {
+  background: var(--surface-2);
+  box-shadow: inset 0 -3px 0 var(--accent-line);
+  font-weight: var(--w-bold);
+}
+.sheet__tools { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+/* Popovers and sheets hang outside the dark bar visually: they keep the page-toned controls. */
+.shell-bar .pop .seg,
+.shell-bar .sheet .seg {
+  background: var(--control-bg, var(--surface-2));
+  border-color: var(--border);
+}
+.shell-bar .pop .seg button,
+.shell-bar .sheet .seg button {
+  color: var(--muted);
+}
+.shell-bar .pop .seg button[aria-pressed="true"],
+.shell-bar .sheet .seg button[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: inset 0 -3px 0 var(--accent-line);
+}
+.shell-bar .sheet .tbtn {
+  background: var(--control-bg, var(--surface-2));
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.shell-bar .sheet .tbtn:hover {
+  background: color-mix(in srgb, var(--text) 6%, var(--control-bg, var(--surface-2)));
+}
+.shell-bar .sheet .tbtn[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: inset 0 -3px 0 var(--accent-line);
+}
+.shell-bar .sheet,
+.shell-bar .pop {
+  color: var(--text-body);
 }
 
 /* ===== [hidden] always wins (final UI standard §2.4): the LAST rule in the sheet,
