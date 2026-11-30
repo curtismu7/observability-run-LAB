@@ -10,17 +10,20 @@
   --hold-wash: color-mix(in srgb, var(--status-warn) 14%, var(--surface));
   --deny-wash: var(--accent-soft);
   --info-wash: color-mix(in srgb, var(--status-info) 12%, var(--surface));
+}
+
+:root {
   --mark: color-mix(in srgb, var(--status-warn) 30%, var(--surface));
   --mark-text: var(--text);
 }
 /* Page frame (STANDALONE-UI-PATTERNS.md section 3): one centred 1100px column; the simulation banner is its first child. */
 .page { max-width: 2200px; margin: 0 auto; padding: 0.75rem 0 2rem; }
-h1 { margin: 0; font-size: 1.25rem; }
-h2 { margin: 0.5rem 0 0.25rem; font-size: 1.4rem; }
-h3 { margin: 1.25rem 0 0.5rem; font-size: 1.1rem; }
+h1 { margin: 0; font-size: var(--fs-xl, 1.44rem); }
+h2 { margin: 0.5rem 0 0.25rem; font-size: var(--fs-lg, 1.2rem); }
+h3 { margin: 1.25rem 0 0.5rem; font-size: var(--fs-md, 1rem); }
 h4 { margin: 0.5rem 0 0.25rem; font-size: 1rem; }
 .lede, .muted { color: var(--muted); }
-.small { font-size: 0.85rem; }
+.small { font-size: var(--fs-sm, 0.875rem); }
 a { color: var(--status-info); }
 code { font-size: 0.85rem; overflow-wrap: anywhere; }
 
@@ -29,17 +32,19 @@ html { font-size: var(--fs, 16px); }
    cancels the body gutter); wraps at 600px. position: relative anchors the TopMenu sign-in slot. */
 .shell-bar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; margin: 0 -16px; padding: 0.6rem 1.25rem;
   background: var(--box-dark); color: var(--on-box); border-bottom: 3px solid transparent; border-image: var(--accent-gradient) 1; }
-.shell-bar h1 { margin: 0; color: var(--on-box); font-size: 1.2rem; }
+.shell-bar h1 { margin: 0; color: var(--on-box); font-size: var(--fs-md, 1rem); }
 .shell-brand  { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
-.shell-logo { display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 4px; background: var(--accent-gradient); color: var(--on-accent); font-weight: 800; font-size: 0.8rem; }
-.shell-badge { padding: 2px 8px; border-radius: 999px; border: 1px solid transparent; background: var(--accent-gradient); color: var(--on-accent); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.shell-logo { display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 4px; background: var(--accent-gradient); color: var(--on-accent); font-weight: var(--w-bold, 700); font-size: var(--fs-xs, 0.8125rem); }
+.shell-badge { padding: 3px 9px; border-radius: 999px; border: 1px solid currentColor; background: transparent; color: var(--on-box-mock, #fcd38a); font-size: var(--fs-xs, 0.8125rem); font-weight: var(--w-bold, 700); }
+.shell-badge--real { color: var(--on-box-real, #9fe3b9); }
 .shell-badge--real { background: var(--surface-2); color: var(--status-warn); border-color: var(--status-warn); }
 /* One row of pills; when the bar is full the TopMenu wraps below, not the nav. */
 .shell-nav { display: flex; gap: 0.25rem; flex: 1 1 auto; }
-.shell-nav a { padding: 0.3rem 0.75rem; border-radius: 999px; border: 1px solid transparent; color: var(--on-box); text-decoration: none; font-size: 0.85rem; font-weight: 500; white-space: nowrap; }
+.shell-nav a { padding: 0.3rem 0.75rem; border-radius: var(--r-sm, 6px); border: 1px solid transparent; color: color-mix(in srgb, var(--on-box) 78%, transparent); text-decoration: none; font-size: var(--fs-sm, 0.875rem); font-weight: var(--w-semi, 600); white-space: nowrap; box-shadow: inset 0 -3px 0 transparent; }
 .shell-nav a:hover { border-color: var(--on-box); }
-.shell-nav a[aria-current="page"] { background: var(--accent-gradient); color: var(--on-accent); font-weight: 600; }
+.shell-nav a[aria-current="page"] { background: color-mix(in srgb, var(--on-box) 10%, transparent); color: var(--on-box); font-weight: var(--w-bold, 700); box-shadow: inset 0 -3px 0 var(--on-box-line, #fca5a5); }
 .shell-bar .shell-right { margin-left: auto; } /* TopMenu renders .top-menu.shell-right; its own layout stays */
+.shell-bar { box-shadow: inset 0 -1px 0 var(--shell-edge, transparent); }
 @media (max-width: 600px) { .shell-bar { padding: 0.6rem 16px; } .shell-nav { order: 3; flex-basis: 100%; flex-wrap: wrap; } }
 
 .seg { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 0.5rem; }
@@ -51,7 +56,7 @@ input[type="checkbox"] { min-height: 0; padding: 0; }
 .card.inner { background: var(--bg); margin-top: 0.75rem; }
 .alert { padding: 0.6rem 0.8rem; border-radius: 6px; background: var(--deny-wash); color: var(--deny); border: 1px solid var(--deny); overflow-wrap: anywhere; }
 .ok { padding: 0.6rem 0.8rem; border-radius: 6px; background: var(--ok-wash); color: var(--ok); border: 1px solid var(--ok); }
-.notice { padding: 0.5rem 0.8rem; border-left: 4px solid var(--hold); background: var(--hold-wash); color: var(--text); border-radius: 4px; }
+.notice { padding: 0.5rem 0.8rem; border: 1px solid var(--status-warn); background: var(--warn-bg); color: var(--text); border-radius: var(--r-md, 10px); }
 .fields { display: flex; flex-direction: column; gap: 0.6rem; margin: 0.5rem 0 0.75rem; }
 .fields label, label.fields { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.9rem; color: var(--muted); }
 label.check { flex-direction: row; align-items: flex-start; gap: 0.5rem; color: var(--text); }
@@ -79,7 +84,7 @@ table.rules th, table.rules td { text-align: left; padding: 0.35rem 0.5rem; bord
 details.card summary { cursor: pointer; font-weight: 600; }
 
 .flow-wrap { height: min(30rem, 70vh); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
-.caption { min-height: 3rem; padding: 0.6rem 0.8rem; border-left: 4px solid var(--accent); background: var(--surface); }
+.caption { min-height: 3rem; padding: 0.6rem 0.8rem; border: 1px solid var(--hairline); background: var(--surface); }
 .fbox { width: 200px; padding: 0.55rem 0.7rem; border: 2px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 0.8rem; display: flex; flex-direction: column; gap: 0.15rem; }
 .fbox strong { font-size: 0.9rem; }
 .fbox span { color: var(--muted); }
@@ -96,15 +101,14 @@ main:focus:not(:focus-visible) { outline: none; }
 .conn-name { flex: 1 1 14rem; overflow-wrap: anywhere; }
 .okt { color: var(--ok); } .badt { color: var(--deny); }
 .tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 0.5rem; }
-.verdict { padding: 0.8rem 1rem; border-radius: 8px; border: 1px solid var(--border); border-left-width: 6px; background: var(--surface); margin-bottom: 1rem; }
+.verdict { padding: 0.8rem 1rem; border-radius: var(--r-md, 10px); border: 1px solid var(--border); background: var(--surface); margin-bottom: 1rem; }
 .verdict__head { margin: 0 0 0.25rem; }
-.verdict--none { border-left-color: var(--info); }
-.verdict--info { border-left-color: var(--info); }
-.verdict--warn { border-left-color: var(--hold); }
-.verdict--high { border-left-color: var(--deny); }
+.verdict--none, .verdict--info { border-color: var(--status-info); background: var(--info-bg); }
+.verdict--warn { border-color: var(--status-warn); background: var(--warn-bg); }
+.verdict--high { border-color: var(--status-deny); background: var(--deny-bg); }
 .finding__rule { margin: 0.3rem 0 0; }
 .evidence__hit, .evidence mark { background: var(--mark); color: var(--mark-text); padding: 0 0.1rem; border-radius: 3px; outline: 1px dashed var(--hold); }
-.cannot { margin-top: 1rem; border-left: 4px solid var(--hold); }
+.cannot { margin-top: 1rem; border: 1px solid var(--status-warn); border-radius: var(--r-md, 10px); padding: 0.75rem; background: var(--warn-bg); }
 .cannot ul { margin: 0.25rem 0 0; padding-left: 1.2rem; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 1rem; background: color-mix(in srgb, var(--box-dark) 60%, transparent); }
 .modal { width: min(36rem, 100%); max-height: 90vh; overflow: auto; padding: 1.25rem; border: 2px solid var(--accent); border-radius: 10px; background: var(--surface); color: var(--text); }
@@ -113,14 +117,14 @@ main:focus:not(:focus-visible) { outline: none; }
 
 /* Diagram guide: the step detail; its messages are the On the wire panel below. */
 .guide { margin-top: 1rem; }
-.step-num { display: inline-grid; place-items: center; min-width: 1.4rem; height: 1.4rem; border-radius: 999px; background: var(--accent-gradient); color: var(--on-accent); font: 700 0.75rem var(--font-mono); margin-right: 0.5em; vertical-align: 2px; }
+.step-num { display: inline-grid; place-items: center; min-width: 1.4rem; height: 1.4rem; border-radius: 999px; background: var(--accent-gradient); color: var(--on-accent); font: var(--w-bold, 700) var(--fs-xs, 0.8125rem) var(--font-mono); margin-right: 0.5em; vertical-align: 2px; }
 
 /* On the wire panel: request and response side by side, the token split into its three parts, key claims marked. */
 .wire h4 { margin: 0.5rem 0 0.25rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
 .wire .badge { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; border: 1px solid var(--danger-text); color: var(--danger-text); border-radius: 4px; padding: 0 0.35rem; vertical-align: middle; }
 .wire__cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .wire__focus td { background: var(--hold-wash); }
-.wire__notice { padding: 0.5rem 0.8rem; border-left: 4px solid var(--accent); background: var(--bg); border-radius: 4px; }
+.wire__notice { padding: 0.5rem 0.8rem; border: 1px solid var(--status-info); background: var(--info-bg); border-radius: var(--r-md, 10px); }
 .wire dl { margin: 0.5rem 0; } .wire dd { margin: 0 0 0.4rem 1rem; }
 @media (max-width: 40rem) { .wire__cols { grid-template-columns: 1fr; } }
 .saved-inputs { list-style: none; padding: 0; margin: 0.25rem 0; display: grid; gap: 0.35rem; }
@@ -128,3 +132,13 @@ main:focus:not(:focus-visible) { outline: none; }
 .tok { color: var(--muted); font-size: 0.85rem; font-weight: 400; }
 .flag-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.35rem; }
 .flag-edit { margin-top: 0.35rem; }
+
+/* final-ui wave 5 (spec section 3.7): evidence is never capped; only the chat transcript scrolls.
+   Overrides for the vendored sheets until the shared wave lands. */
+.sq-scroll { max-height: none; }
+.dk-passport-list { max-height: none; }
+
+/* final-ui wave 5 (spec section 2.4): [hidden] always wins, with equal-specificity variants (last rule of the lab sheet). */
+[hidden], .seg[hidden], .notice[hidden], .card[hidden], .modal-scrim[hidden], .float[hidden], .pop[hidden], .sheet[hidden], .beat[hidden], .detail-body[hidden], .card[hidden] .detail-body {
+  display: none;
+}
