@@ -97,7 +97,9 @@ export function createGatewayRouter({ getMode = () => 'mock', env = process.env,
       out = p.view === 'direct' ? callMember(p.cfg, p.member, p.caller.id, req.body.tool) : callAggregate(p.cfg, p.caller.id, req.body.tool);
     }
     const { ok, trace, ...rest } = out;
-    const run = runs.mock('call', () => mockCallEvents({ ...p, tool: req.body.tool, args: req.body.arguments, out }));
+    const stamps = (r) => { r.tool = req.body.tool; r.caller = p.caller.id; r.member = p.view === 'direct' ? p.member.alias : 'aggregate'; };
+    const incidentStamps = (r) => { stamps(r); r.incident = true; };
+    const run = runs.mock('call', () => mockCallEvents({ ...p, tool: req.body.tool, args: req.body.arguments, out }), incident ? incidentStamps : stamps);
     const gwTrace = mockCallTrace({ ...p, tool: req.body.tool, args: req.body.arguments, out });
     if (incident) {
       // stamp the run: incident runs carry the flag, the tool, the caller, the fake exfil hop and the dropped-cap evidence
@@ -111,7 +113,6 @@ export function createGatewayRouter({ getMode = () => 'mock', env = process.env,
       gwTrace.exfil = EXFIL_HOP;
       gwTrace.incident = true;
     }
-    if (run) { const r = runs.get(run); if (r && !r.tool) { r.tool = req.body.tool; r.caller = p.caller.id; r.member = p.view === 'direct' ? p.member.alias : 'aggregate'; } }
     const hops = hopsOf({ kind: 'call', caller: p.caller, tool: req.body.tool, args: req.body.arguments, view: p.view, member: p.member, trace: gwTrace }, { mode: getMode() });
     if (run) { const r = runs.get(run); if (r) { r.hops = hops; r.trace = gwTrace; } }
     res.status(ok ? 200 : 403).json({

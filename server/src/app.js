@@ -17,6 +17,7 @@ import { readSettings, realConfig } from './gateway/real.js';
 import { customerConfig } from './customerConfig.js';
 import { createHealth } from './health.js';
 import { createRunLog } from './runObs.js';
+import { persistRun } from './forensics.js';
 import { LIMITS, RULES } from './scanner/rules.js';
 import { hostCheck, sameOriginWrites } from './security.js';
 import { shelfInfo } from './shelfLink.js';
@@ -25,7 +26,7 @@ const WEB_DIST = process.env.WEB_DIST || path.resolve(path.dirname(fileURLToPath
 const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const bad = (res, message, status = 400, error = 'bad_request') => res.status(status).json({ error, message });
 
-export function createApp({ env = process.env, health = createHealth({ env }), runLog = createRunLog() } = {}) {
+export function createApp({ env = process.env, health = createHealth({ env }), runLog = createRunLog({ persist: (run) => persistRun(env, run) }) } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use(hostCheck(env));

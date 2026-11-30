@@ -241,11 +241,14 @@ export function createRunLog({ write = (line) => process.stdout.write(`${line}\n
 
   return {
     // Mock: the steps of one request, stamped once when the simulation had answered. `build` may throw: then nothing is stored and the answer is the baseline's.
-    mock(kind, build) {
+    // mock(kind, build, stamps): `stamps` (optional fn) is applied to the run BEFORE it is kept, so a caller can add
+    // its own fields (tool, caller, incident) and the persisted header carries them.
+    mock(kind, build, stamps = null) {
       return safely('mock-run', () => {
         const events = build();
         const at = iso(clock());
         const run = { id: newId(kind), kind, source: 'mock', startedAt: at, endedAt: at, events: events.map((e, seq) => ({ ...e, at, seq })), notes: [], partial: false, open: false };
+        if (stamps) safely('mock-stamps', () => stamps(run));
         keep(run); prune(run);
         for (const ev of run.events) line(ev, at, run.id);
         return run.id;

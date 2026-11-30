@@ -16,6 +16,8 @@ COPY web/package.json web/
 RUN npm ci --omit=dev --ignore-scripts -w server
 COPY server/src server/src
 COPY --from=build /app/web/dist web/dist
+# The forensics run log (runs.jsonl) is appended here; the node user owns it.
+RUN mkdir -p /app/server/.data && chown node:node /app/server/.data
 USER node
 EXPOSE 7848
 # Inside the container the server must listen on all interfaces; publish the port on loopback only
