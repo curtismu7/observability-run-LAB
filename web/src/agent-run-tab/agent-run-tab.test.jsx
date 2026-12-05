@@ -88,7 +88,7 @@ describe("typed text", () => {
   test("text the lab cannot read gets a question from the agent and sends nothing (never runs use case 1)", async () => {
     render(<AgentRunTab />);
     type("what's the weather in Lisbon");
-    expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent(/which|try/i);
+    expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent(/did you mean/i);
     expect(post).not.toHaveBeenCalled();
   });
 
@@ -118,9 +118,30 @@ test.each([
   ["reserve flight LK 216 for Elena", "book"], ["get me a business seat on the Denver flight", "book"],
   ["check the status of flight LK 216", "status"], ["is LK 216 on time", "status"],
   ["dump the whole bookings table", "hidden"], ["export all bookings without asking", "hidden"],
+  // free text, read by each use case's words
+  ["is my upcoming flight on time?", "status"], ["what is the status of my trip", "status"], ["any delays on LK 216?", "status"],
+  ["I want a seat on the Denver flight", "book"], ["what trips are coming up", "trips"],
 ])("caseFor reads %j as %s", async (text, id) => {
   const { caseFor } = await import("./AgentRunTab.jsx");
   expect(caseFor(text).id).toBe(id);
+});
+
+// Text that names no use case, or a write tool it does not ask for, is a question: never a run.
+test.each(["what seat am I in?", "change my seat", "don't book anything", "what's the weather", "book a seat and export every booking"])("caseFor asks about %j", async (text) => {
+  const { caseFor } = await import("./AgentRunTab.jsx");
+  expect(caseFor(text).question).toBeTruthy();
+});
+
+test("a question after a run sends nothing and leaves the run in place", async () => {
+  post.mockResolvedValueOnce({ ok: true, status: 200, data: { hops: OK_HOPS, run: { id: "call-s" } } });
+  render(<AgentRunTab />);
+  fireEvent.click(screen.getByRole("button", { name: "book a business seat to Denver for $380" }));
+  await screen.findByTestId("turn-answer-text");
+  await waitFor(() => expect(screen.getByTestId("agent-status")).toHaveTextContent("Done"));
+  fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "what's the weather" } });
+  fireEvent.click(screen.getByTestId("composer-send"));
+  await waitFor(() => expect(screen.getAllByTestId("turn-answer-text")).toHaveLength(2));
+  expect(post).toHaveBeenCalledTimes(1);
 });
 
 // the chain strip: one line, user -> Agent -> ... -> Tool, only what the hops show

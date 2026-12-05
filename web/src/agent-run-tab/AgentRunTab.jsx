@@ -33,12 +33,12 @@ const UC = [
     prompts: ["show my upcoming trips", "what flights do I have coming up", "list my booked trips"],
   },
   {
-    id: "book", words: /\b(book|reserve|seat)\b/, tool: "flights__book_flight", caller: "agent", args: { traveller: "Elena Novak", flight: "LK 216", seat: "12A" },
+    id: "book", words: /\b(book|reserve)\b|\b(get|want|need)\b.*\bseat\b/, tool: "flights__book_flight", caller: "agent", args: { traveller: "Elena Novak", flight: "LK 216", seat: "12A" },
     text: "book a business seat to Denver for $380",
     prompts: ["book a business seat to Denver for $380", "reserve flight LK 216 for Elena", "get me a business seat on the Denver flight"],
   },
   {
-    id: "status", words: /\b(status|on time|delayed?|late)\b/, tool: "status__flight_status", caller: "traveller", args: { flight: "LK 216" },
+    id: "status", words: /\b(status|on time|delay(s|ed)?|late)\b/, tool: "status__flight_status", caller: "traveller", args: { flight: "LK 216" },
     text: "what is the status of my flight to Toronto",
     prompts: ["what is the status of my flight to Toronto", "is LK 216 on time", "check the status of flight LK 216"],
   },
@@ -56,10 +56,12 @@ export function caseFor(text) {
   const low = String(text || "").trim().toLowerCase();
   const exact = UC.find((u) => u.text === low || u.prompts.some((p) => p.toLowerCase() === low));
   if (exact) return exact;
-  const hits = UC.filter((u) => u.words.test(low));
+  if (/\b(don'?t|do not|never)\b/.test(low)) return { question: "What would you like me to do instead? Pick a prompt below, or say it another way." };
+  let hits = UC.filter((u) => u.words.test(low));
+  if (hits.length === 2 && hits.every((h) => h.id === "trips" || h.id === "status")) hits = hits.filter((h) => h.id === "status");   // "is my upcoming flight on time?" asks for a status
   if (hits.length === 1) return hits[0];
   if (hits.length > 1) return { question: `I do one thing at a time. Which one: ${hits.map((h) => `"${h.text}"`).join(" or ")}?` };
-  return { question: `I can't act on that here. Try "${UC[0].text}" or "${UC[2].text}", or pick a prompt below.` };
+  return { question: `Did you mean "${UC[0].text}" or "${UC[2].text}"? Pick a prompt below, or say it another way.` };
 }
 
 const send = async (body) => {
@@ -107,7 +109,7 @@ export default function AgentRunTab() {
     if (!said) return;
     const uc = caseFor(said);
     if (!uc.question) return say(uc, said);
-    setTurns((t) => [...t, { id: Date.now(), you: said, who: "Agent", text: uc.question }]);
+    setTurns((t) => [...t, { id: Date.now(), you: said, who: "Agent", text: uc.question, question: true }]);   // question: no run, so never saved with one
   };
 
   const last = turns[turns.length - 1];
@@ -124,7 +126,7 @@ export default function AgentRunTab() {
         starter={{ title: "travel-assistant at Larkspur Air", blurb: "Type what a traveller would say, or pick a case. Each one runs through the gateway and the evidence column draws what every layer did." }}
         turns={turns}
         scrollKey={last?.id}
-        chips={{ label: "What to type", items: UC.map((u) => ({ id: u.id, text: u.text, stops: u.stops, onPick: () => say(u) })) }}
+        chips={{ label: "What to type", items: UC.map((u) => ({ id: u.id, text: u.text, stops: u.stops, onPick: () => ask(u.text) })) }}
         composer={{
           kind: "chat", running: live.playing || !!last?.working, maxLength: 200,
           placeholder: "Type what a traveller would say",
@@ -132,7 +134,7 @@ export default function AgentRunTab() {
         }} />}
       evidence={<EvidenceColumn
         hops={run.hops} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)}
-        working={live.playing} JsonView={Json} onReplay={live.replay} saveTurns={turns.slice(-1)}
+        working={live.playing} JsonView={Json} onReplay={live.replay} saveTurns={turns.filter((t) => !t.question).slice(-1)}
         decision={decision}
         lead={live.revealed > 0 && run.hops.length ? <ChainStrip hops={run.hops} shown={live.shown} selected={selected} onSelect={setSelected} /> : null}
         count={run.hops.length ? `${run.hops.length} hops · ${run.hops.some((h) => h.verdict === "deny") ? "REFUSED" : "ALLOWED"}` : undefined}>
