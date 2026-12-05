@@ -78,6 +78,72 @@ describe("Agent run tab", () => {
   });
 });
 
+// Criterion 21, one handler for typed and picked text (docs/specs/2026-12-05-chat-consistency.md in AI-DEMO-Standalone).
+describe("typed text", () => {
+  const type = (text) => {
+    fireEvent.change(screen.getByTestId("composer-input"), { target: { value: text } });
+    fireEvent.click(screen.getByTestId("composer-send"));
+  };
+
+  test("text the lab cannot read gets a question from the agent and sends nothing (never runs use case 1)", async () => {
+    render(<AgentRunTab />);
+    type("what's the weather in Lisbon");
+    expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent(/did you mean/i);
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  test("the visitor's own words are read to a use case and the turn keeps their words", async () => {
+    post.mockResolvedValueOnce({ ok: true, status: 200, data: { hops: OK_HOPS, run: { id: "call-t" } } });
+    render(<AgentRunTab />);
+    type("is my flight on time?");
+    expect(post).toHaveBeenCalledWith("/api/gateway/call", expect.objectContaining({ tool: "status__flight_status" }));
+    expect(within(screen.getByTestId("turns")).getByText("is my flight on time?")).toBeInTheDocument();
+  });
+
+  test("text that reads two ways is not guessed", async () => {
+    render(<AgentRunTab />);
+    type("book a seat and export every booking");
+    expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent(/which|one at a time/i);
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  test("no fill-only prompt list: every prompt the agent offers sends", () => {
+    render(<AgentRunTab />);
+    expect(screen.queryByTestId("prompt-suggestions")).toBeNull();
+  });
+});
+
+test.each([
+  ["show my upcoming trips", "trips"], ["what flights do I have coming up", "trips"], ["list my booked trips", "trips"],
+  ["reserve flight LK 216 for Elena", "book"], ["get me a business seat on the Denver flight", "book"],
+  ["check the status of flight LK 216", "status"], ["is LK 216 on time", "status"],
+  ["dump the whole bookings table", "hidden"], ["export all bookings without asking", "hidden"],
+  // free text, read by each use case's words
+  ["is my upcoming flight on time?", "status"], ["what is the status of my trip", "status"], ["any delays on LK 216?", "status"],
+  ["I want a seat on the Denver flight", "book"], ["what trips are coming up", "trips"],
+])("caseFor reads %j as %s", async (text, id) => {
+  const { caseFor } = await import("./AgentRunTab.jsx");
+  expect(caseFor(text).id).toBe(id);
+});
+
+// Text that names no use case, or a write tool it does not ask for, is a question: never a run.
+test.each(["what seat am I in?", "change my seat", "don't book anything", "what's the weather", "book a seat and export every booking"])("caseFor asks about %j", async (text) => {
+  const { caseFor } = await import("./AgentRunTab.jsx");
+  expect(caseFor(text).question).toBeTruthy();
+});
+
+test("a question after a run sends nothing and leaves the run in place", async () => {
+  post.mockResolvedValueOnce({ ok: true, status: 200, data: { hops: OK_HOPS, run: { id: "call-s" } } });
+  render(<AgentRunTab />);
+  fireEvent.click(screen.getByRole("button", { name: "book a business seat to Denver for $380" }));
+  await screen.findByTestId("turn-answer-text");
+  await waitFor(() => expect(screen.getByTestId("agent-status")).toHaveTextContent("Done"));
+  fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "what's the weather" } });
+  fireEvent.click(screen.getByTestId("composer-send"));
+  await waitFor(() => expect(screen.getAllByTestId("turn-answer-text")).toHaveLength(2));
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
 // the chain strip: one line, user -> Agent -> ... -> Tool, only what the hops show
 test("the chain strip names the run's participants from the hops, with each verdict as a word", async () => {
   const { default: ChainStrip } = await import("./ChainStrip.jsx");

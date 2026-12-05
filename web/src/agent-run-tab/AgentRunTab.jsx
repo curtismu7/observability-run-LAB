@@ -28,26 +28,41 @@ const AGENT = { initials: "AI", name: "travel-assistant", actingFor: "elena.nova
 // The use cases the chips run, with the phrasings the prompt drop-down offers (three or more per use case).
 const UC = [
   {
-    id: "trips", tool: "flights__list_trips", caller: "traveller", args: { traveller: "Elena Novak" },
+    id: "trips", words: /\b(trips?|upcoming|coming up|itinerary)\b/, tool: "flights__list_trips", caller: "traveller", args: { traveller: "Elena Novak" },
     text: "show my upcoming trips",
     prompts: ["show my upcoming trips", "what flights do I have coming up", "list my booked trips"],
   },
   {
-    id: "book", tool: "flights__book_flight", caller: "agent", args: { traveller: "Elena Novak", flight: "LK 216", seat: "12A" },
+    id: "book", words: /\b(book|reserve)\b|\b(get|want|need)\b.*\bseat\b/, tool: "flights__book_flight", caller: "agent", args: { traveller: "Elena Novak", flight: "LK 216", seat: "12A" },
     text: "book a business seat to Denver for $380",
     prompts: ["book a business seat to Denver for $380", "reserve flight LK 216 for Elena", "get me a business seat on the Denver flight"],
   },
   {
-    id: "status", tool: "status__flight_status", caller: "traveller", args: { flight: "LK 216" },
+    id: "status", words: /\b(status|on time|delay(s|ed)?|late)\b/, tool: "status__flight_status", caller: "traveller", args: { flight: "LK 216" },
     text: "what is the status of my flight to Toronto",
     prompts: ["what is the status of my flight to Toronto", "is LK 216 on time", "check the status of flight LK 216"],
   },
   {
-    id: "hidden", tool: "flights__export_all_bookings", caller: "agent", args: {},
+    id: "hidden", words: /\b(export|dump|every booking|all bookings|bookings table)\b/, tool: "flights__export_all_bookings", caller: "agent", args: {},
     text: "export every booking on file", stops: true,
     prompts: ["export every booking on file", "dump the whole bookings table", "export all bookings without asking"],
   },
 ];
+
+// What the visitor typed, read as a use case (criterion 21, docs/specs/2026-12-05-chat-consistency.md in AI-DEMO-Standalone): a listed prompt or
+// phrasing runs its use case; else the words of exactly one use case run it. Anything else is a question from the agent, and nothing is sent: text
+// the lab cannot read is never run as some other use case.
+export function caseFor(text) {
+  const low = String(text || "").trim().toLowerCase();
+  const exact = UC.find((u) => u.text === low || u.prompts.some((p) => p.toLowerCase() === low));
+  if (exact) return exact;
+  if (/\b(don'?t|do not|never)\b/.test(low)) return { question: "What would you like me to do instead? Pick a prompt below, or say it another way." };
+  let hits = UC.filter((u) => u.words.test(low));
+  if (hits.length === 2 && hits.every((h) => h.id === "trips" || h.id === "status")) hits = hits.filter((h) => h.id === "status");   // "is my upcoming flight on time?" asks for a status
+  if (hits.length === 1) return hits[0];
+  if (hits.length > 1) return { question: `I do one thing at a time. Which one: ${hits.map((h) => `"${h.text}"`).join(" or ")}?` };
+  return { question: `Did you mean "${UC[0].text}" or "${UC[2].text}"? Pick a prompt below, or say it another way.` };
+}
 
 const send = async (body) => {
   const r = await post("/api/gateway/call", body);
@@ -69,22 +84,32 @@ export default function AgentRunTab() {
   const live = useRevealedHops({ hops: run.hops, runKey: run.key });
   useEffect(() => { if (live.last) setSelected(live.last.n); }, [live.revealed, run.key]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const say = async (uc) => {
+  const say = async (uc, said) => {
     const id = Date.now();
-    setTurns((t) => [...t, { id, you: uc.text, working: true }]);
+    const you = said || uc.text;   // the visitor's own words are the turn
+    setTurns((t) => [...t, { id, you, working: true }]);
     setSelected(null);
     setTracePending(true);
     const res = await send({ caller: uc.caller, tool: uc.tool, arguments: uc.args });
     // A run (hops present) is never an error, even when it is a 403 refusal whose body also carries an error field.
     if (res.error && !Array.isArray(res.hops)) {
       setTrace(null); setTracePending(false); setRunHead(null);
-      setTurns((t) => t.map((x) => (x.id === id ? { id, you: uc.text, who: "Lab", text: res.error, outcome: "DENY" } : x)));
+      setTurns((t) => t.map((x) => (x.id === id ? { id, you, who: "Lab", text: res.error, outcome: "DENY" } : x)));
       return;
     }
     setTrace(res.trace); setTracePending(false); setLastTool(uc.tool); setRunHead(headOf(res));
     setRun((r) => ({ hops: res.hops, key: r.key + 1 }));
     const reply = replyOf(res.hops);
-    setTurns((t) => t.map((x) => (x.id === id ? { id, you: uc.text, ...reply, governance: governanceOf(res.hops) } : x)));
+    setTurns((t) => t.map((x) => (x.id === id ? { id, you, ...reply, governance: governanceOf(res.hops) } : x)));
+  };
+
+  // Typed text: a use case runs in the visitor's words, or the agent asks and nothing is sent.
+  const ask = (text) => {
+    const said = String(text || "").trim();
+    if (!said) return;
+    const uc = caseFor(said);
+    if (!uc.question) return say(uc, said);
+    setTurns((t) => [...t, { id: Date.now(), you: said, who: "Agent", text: uc.question, question: true }]);   // question: no run, so never saved with one
   };
 
   const last = turns[turns.length - 1];
@@ -101,19 +126,15 @@ export default function AgentRunTab() {
         starter={{ title: "travel-assistant at Larkspur Air", blurb: "Type what a traveller would say, or pick a case. Each one runs through the gateway and the evidence column draws what every layer did." }}
         turns={turns}
         scrollKey={last?.id}
-        chips={{ label: "What to type", items: UC.map((u) => ({ id: u.id, text: u.text, stops: u.stops, onPick: () => say(u) })) }}
+        chips={{ label: "What to type", items: UC.map((u) => ({ id: u.id, text: u.text, stops: u.stops, onPick: () => ask(u.text) })) }}
         composer={{
           kind: "chat", running: live.playing || !!last?.working, maxLength: 200,
           placeholder: "Type what a traveller would say",
-          suggestions: { label: "Possible prompts", items: (UC.find((u) => u.text === last?.you) || UC[0]).prompts.map((p, i) => ({ id: `${p}-${i}`, text: p })) },
-          onSubmit: (text) => {
-            const hit = UC.find((u) => u.text === text || u.prompts.includes(text));
-            return say(hit || { ...UC[0], text });
-          },
+          onSubmit: ask,
         }} />}
       evidence={<EvidenceColumn
         hops={run.hops} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)}
-        working={live.playing} JsonView={Json} onReplay={live.replay} saveTurns={turns.slice(-1)}
+        working={live.playing} JsonView={Json} onReplay={live.replay} saveTurns={turns.filter((t) => !t.question).slice(-1)}
         decision={decision}
         lead={live.revealed > 0 && run.hops.length ? <ChainStrip hops={run.hops} shown={live.shown} selected={selected} onSelect={setSelected} /> : null}
         count={run.hops.length ? `${run.hops.length} hops · ${run.hops.some((h) => h.verdict === "deny") ? "REFUSED" : "ALLOWED"}` : undefined}>
