@@ -11,6 +11,8 @@ import GatewayTrace from "../gateway-trace/GatewayTrace.jsx";
 import { post } from "../lib/api.js";
 import { headOf } from "../components/RunObs.jsx";
 import ChainStrip from "./ChainStrip.jsx";
+import { UC } from "./useCases.js";
+import { consolePrompts } from "./consoleData.js";
 
 // The reply is derived from the hops (never invented): a deny hop is the refusal, else the reply hop's own note.
 const replyOf = (hops) => {
@@ -25,29 +27,6 @@ const replyOf = (hops) => {
 // (the gateway trace and the per-layer run record) below the views. The reply is derived from the hops; nothing is invented.
 const AGENT = { initials: "AI", name: "travel-assistant", actingFor: "elena.novak · Larkspur Air" };
 
-// The use cases the chips run, with the phrasings the prompt drop-down offers (three or more per use case).
-const UC = [
-  {
-    id: "trips", words: /\b(trips?|upcoming|coming up|itinerary)\b/, tool: "flights__list_trips", caller: "traveller", args: { traveller: "Elena Novak" },
-    text: "show my upcoming trips",
-    prompts: ["show my upcoming trips", "what flights do I have coming up", "list my booked trips"],
-  },
-  {
-    id: "book", words: /\b(book|reserve)\b|\b(get|want|need)\b.*\bseat\b/, tool: "flights__book_flight", caller: "agent", args: { traveller: "Elena Novak", flight: "LK 216", seat: "12A" },
-    text: "book a business seat to Denver for $380",
-    prompts: ["book a business seat to Denver for $380", "reserve flight LK 216 for Elena", "get me a business seat on the Denver flight"],
-  },
-  {
-    id: "status", words: /\b(status|on time|delay(s|ed)?|late)\b/, tool: "status__flight_status", caller: "traveller", args: { flight: "LK 216" },
-    text: "what is the status of my flight to Toronto",
-    prompts: ["what is the status of my flight to Toronto", "is LK 216 on time", "check the status of flight LK 216"],
-  },
-  {
-    id: "hidden", words: /\b(export|dump|every booking|all bookings|bookings table)\b/, tool: "flights__export_all_bookings", caller: "agent", args: {},
-    text: "export every booking on file", stops: true,
-    prompts: ["export every booking on file", "dump the whole bookings table", "export all bookings without asking"],
-  },
-];
 
 // What the visitor typed, read as a use case (criterion 21, docs/specs/2026-12-05-chat-consistency.md in AI-DEMO-Standalone): a listed prompt or
 // phrasing runs its use case; else the words of exactly one use case run it. Anything else is a question from the agent, and nothing is sent: text
@@ -126,7 +105,7 @@ export default function AgentRunTab() {
         starter={{ title: "travel-assistant at Larkspur Air", blurb: "Type what a traveller would say, or pick a case. Each one runs through the gateway and the evidence column draws what every layer did." }}
         turns={turns}
         scrollKey={last?.id}
-        chips={{ label: "What to type", items: UC.map((u) => ({ id: u.id, text: u.text, stops: u.stops, onPick: () => ask(u.text) })) }}
+        chips={{ label: "What to type", items: consolePrompts().map((p) => ({ id: p.id, text: p.text, category: p.category, stops: p.outcome === "DENY", onPick: () => ask(p.text) })) }}
         composer={{
           kind: "chat", running: live.playing || !!last?.working, maxLength: 200,
           placeholder: "Type what a traveller would say",
