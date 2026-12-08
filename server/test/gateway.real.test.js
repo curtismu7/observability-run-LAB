@@ -5,6 +5,7 @@ import http from 'node:http';
 import test from 'node:test';
 import { readRefusal, realConfig } from '../src/gateway/real.js';
 import { startApp } from './helpers.js';
+import { consoleDataOf } from '../../web/src/agent-run-tab/consoleData.js';
 
 const T = { timeout: 60_000 };
 // Fake keys, built from parts so no real-looking secret sits in the source.
@@ -93,6 +94,24 @@ test('call: a hidden name is sent and its refusal comes back scrubbed of the key
     assert.equal(r.json.refusal.layer, 'tool-filter');
     assert.match(r.json.refusal.message, /\[redacted\]/);
     assert.ok(stub.seen.some((s) => s.method === 'tools/call' && s.name === 'crm__export'));
+  });
+});
+
+test('Console data is the same Real run the stub-backed route returned', T, async () => {
+  await withReal({}, async (app) => {
+    await real(app);
+    const r = noKeys(await app.call('POST', '/api/gateway/real/call', { app: 'limited', caller: 'traveller', tool: 'crm__export', confirm: true }));
+    assert.equal(r.json.trace.source, 'real');
+    const data = consoleDataOf(r.json, { tool: 'crm__export' });
+    assert.ok(!JSON.stringify(data).includes(KEY_A) && !JSON.stringify(data).includes(KEY_B), 'a key reached the Console data');
+    assert.equal(data.run.mode, 'real');
+    assert.equal(data.run.runId, r.json.run.id);
+    assert.equal(data.hops, r.json.hops);
+    assert.equal(data.trace[0].trace, r.json.trace);
+    assert.ok(data.hops.some((h) => h.verdict === 'deny'));
+    assert.ok(data.trace[0].trace.decisions.every((d) => d.basis !== 'checked'));
+    assert.deepEqual(data.tokens, []);
+    assert.match(data.tokensEmpty, /agent key stays on the server/);
   });
 });
 
