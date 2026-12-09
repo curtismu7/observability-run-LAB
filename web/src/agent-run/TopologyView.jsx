@@ -568,6 +568,6 @@ export function centerCompactPaths(positions, hops) {
 export default function TopologyView({ runKey = 0, ...props }) {
   // A lab-supplied request-flow graph is useful before the first run, but never
   // changes ordinary Evidence Topology's empty state (no graph supplied).
-  if (!props.hops.length && !(props.futureEdges && props.graph?.nodes?.length)) return <p className="empty-state" data-testid="topology-empty">Run a use case to draw who talks to whom.</p>;
+  if (!props.hops.length && !props.graph?.nodes?.length) return <p className="empty-state" data-testid="topology-empty">Run a use case to draw who talks to whom.</p>;
   return <ReactFlowProvider key={runKey}><Canvas {...props} onSelect={props.hops.length ? props.onSelect : undefined} /></ReactFlowProvider>;
 }
