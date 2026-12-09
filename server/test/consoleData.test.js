@@ -4,7 +4,7 @@ import { normalizeConfig } from "../src/gateway/config.js";
 import { freshConfig } from "../src/gateway/fixture.js";
 import { mockCallTrace } from "../src/gateway/aggregateTrace.js";
 import { callAggregate, callerOf } from "../src/gateway/sim.js";
-import { hopsOf } from "../src/hopsOf.js";
+import { hopsOf, replyOf } from "../src/hopsOf.js";
 import { consoleDataOf, consolePrompts, consoleTraceOf } from "../../web/src/agent-run-tab/consoleData.js";
 
 const HOP = (n, over = {}) => ({
@@ -98,6 +98,44 @@ test("Mock resource faults and Real reply faults are ERROR evidence, never polic
     assert.equal(stopped.verdict, outcome);
     assert.equal(Boolean(stopped.decision), outcome === "deny");
   }
+});
+
+test("Real HTTP status, skipped-auth and empty-list responses are ERROR, never PERMIT", () => {
+  for (const { decisions, status, reply } of [
+    { decisions: [{ id: "authenticated", outcome: "fail", evidence: "HTTP 401" }, { id: "grant", outcome: "skipped", evidence: "authentication stopped the listing" }], status: 401, reply: { ok: false, refusal: { status: 401, message: "unauthorized", layer: "key" } } },
+    { decisions: [{ id: "status", outcome: "info", evidence: "HTTP 500" }], status: 500, reply: { ok: false, refusal: { status: 500, message: "upstream failed", layer: "other" } } },
+    { decisions: [{ id: "authenticated", outcome: "pass", evidence: "HTTP 200" }, { id: "result", outcome: "pass", evidence: "HTTP 200" }], status: 200, reply: { ok: true, tools: [] } },
+  ]) {
+    const trace = { ...structuredClone(REAL_RESPONSE.trace), request: { ...REAL_RESPONSE.trace.request, body: { method: "tools/list" } }, decisions };
+    trace.response.status = status;
+    trace.response.body = { result: { tools: [] } };
+    const hops = hopsOf({ kind: "list", caller: { id: "traveller", label: "Traveller" }, app: "stub", trace, ...reply }, { mode: "real" });
+    assert.ok(hops.some((hop) => hop.verdict === "error"), JSON.stringify(hops));
+    assert.ok(!hops.some((hop) => hop.kind === "agent-reply" || hop.decision?.outcome === "PERMIT"));
+    assert.equal(replyOf(hops).outcome, "ERROR");
+    assert.doesNotMatch(replyOf(hops).text, /0 tool\(s\) listed/);
+    assert.deepEqual(hops.find((hop) => hop.kind === "gateway-check").response, hops.find((hop) => hop.kind === "tool-refused").response);
+  }
+});
+
+test("Real tool errors and empty results are ERROR; policy wording alone remains a denial", () => {
+  for (const { reply, expected } of [
+    { reply: { ok: true, isError: true, text: "resource could not save the booking" }, expected: "ERROR" },
+    { reply: { ok: true, text: "" }, expected: "ERROR" },
+    { reply: { ok: true, isError: true, text: "refused by policy" }, expected: "DENY" },
+  ]) {
+    const trace = structuredClone(REAL_RESPONSE.trace);
+    trace.response.body = { result: { content: [{ type: "text", text: reply.text }] } };
+    const hops = hopsOf({ kind: "call", caller: { id: "traveller", label: "Traveller" }, tool: "flights__book_flight", trace, ...reply }, { mode: "real" });
+    assert.equal(replyOf(hops).outcome, expected);
+    assert.equal(hops.some((hop) => hop.kind === "agent-reply"), false);
+  }
+});
+
+test("a listed-tool stop titles its retained exchange tools/list, not an unsent call", () => {
+  const trace = structuredClone(REAL_RESPONSE.trace);
+  trace.request.body.method = "tools/list";
+  assert.equal(consoleTraceOf(trace, "flights__list_trips")[0].title, "Gateway check: tools/list");
 });
 
 test("Console data keeps the stubbed Real run's source, exchange and redactions", () => {

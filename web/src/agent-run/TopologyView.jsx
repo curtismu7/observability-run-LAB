@@ -286,8 +286,14 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     };
     return base;
   }, [graph, cast, hops, fitRoutes, shortHopLabels]);
-  // A future edge can describe geometry, but its request/response and labels are not evidence until its hop is shown.
-  const passportGraph = futureEdges ? { ...g, edges: g.edges.map((edge) => ({ ...edge, hop: shown.some((s) => s.n === edge.hop?.n) ? edge.hop : null, label: shown.some((s) => s.n === edge.hop?.n) ? edge.label : null })) } : g;
+  // A future edge can describe geometry, but its request/response and labels are not evidence until
+  // the matching run hop is shown. A reused number or actor name never reveals another hop's payload.
+  const passportGraph = futureEdges ? { ...g, edges: g.edges.map((edge) => {
+    const hop = edge.hop;
+    const revealed = hop && hop.from === edge.source && hop.to === edge.target
+      && shown.some((s) => s === hop || (s.n === hop.n && s.from === hop.from && s.to === hop.to));
+    return { ...edge, hop: revealed ? hop : null, label: revealed ? edge.label : null };
+  }) } : g;
   const supplied = g.nodes.some((n) => n.x != null && n.y != null);
   const elkKey = `${g.nodes.map((n) => n.id).join("\0")}|${pairsOf(g.edges).map((e) => `${e.source}>${e.target}`).join(" ")}`;
   const placeAll = () => {

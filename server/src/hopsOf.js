@@ -52,27 +52,31 @@ export function hopsOf(run, { mode = 'mock' } = {}) {
   // verdict: share the run record's classifier for the reply, including policy wording in a JSON-RPC
   // error or isError result. Reach, lookup, authentication and other failures are never policy denials.
   const decisions = run.trace?.decisions ?? [];
-  const isDenial = (d) => d.outcome === 'fail' && (mode === 'mock'
+  const replyReading = mock ? null : replyReadingOf(call ? 'tools/call' : 'tools/list', run, run.app);
+  const replyDenied = !mock && replyReading?.outcome === 'refused';
+  const replyFault = !mock && (!replyReading || !['allowed', 'refused'].includes(replyReading.outcome));
+  const isDenial = (d) => d.outcome === 'fail' && (mock
     ? ['check-tool-filter', 'check-member-policy', 'check-aggregate-cap', 'direct-policy'].includes(d.id)
-    : replyReadingOf(call ? 'tools/call' : 'tools/list', run, run.app)?.outcome === 'refused');
+    : replyDenied);
   const isFault = (d) => d.outcome === 'fail' && !isDenial(d);
   const fails = decisions.filter(isDenial);
   const faults = decisions.filter(isFault);
+  const refused = fails.length > 0 || replyDenied;
+  const failed = faults.length > 0 || replyFault;
   const ranChecks = decisions.filter((d) => (d.outcome === 'pass' || d.outcome === 'info') || faults.includes(d));
   const skippedChecks = decisions.filter((d) => d.outcome === 'skipped');
 
-  if (ranChecks.length || (fails.length === 0 && faults.length === 0)) {
+  if (ranChecks.length || (!refused && !failed)) {
     // Hop 2: the gateway check. Stages mirror the checks the engine ran; the hop's verdict is the run's.
-    const refused = fails.length > 0;
     raw.push({
       n: 2, kind: 'gateway-check',
       label: 'The aggregate gateway checked the call (its filter chain, in this lab the six checks).',
-      from: 'gateway', to: 'gateway', verdict: refused ? 'deny' : faults.length ? 'error' : 'ok', mock, traceparent: tp('a2'),
+      from: 'gateway', to: 'gateway', verdict: refused ? 'deny' : failed ? 'error' : 'ok', mock, traceparent: tp('a2'),
       request: {}, response: structuredClone(run.trace?.response ?? {}),
       stages: ranChecks.map((d) => ({ name: d.label || d.id, result: d.outcome === 'fail' ? 'fail' : 'pass', note: d.evidence || '' })),
       ...(refused
         ? { decision: { outcome: 'DENY', by: 'aggregate gateway', reasons: fails.map((d) => d.evidence || d.label) } }
-        : faults.length ? {} : { decision: { outcome: 'PERMIT', by: 'aggregate gateway', reasons: ranChecks.map((d) => d.label || d.id) } }),
+        : failed ? {} : { decision: { outcome: 'PERMIT', by: 'aggregate gateway', reasons: ranChecks.map((d) => d.label || d.id) } }),
       kv: call ? [['tool', tool]] : undefined,
       note: (run.trace?.decisions || []).find((d) => d.outcome === 'info')
         ? 'a check that removed tools from the listing did its job: that is information, not a refusal'
@@ -81,12 +85,13 @@ export function hopsOf(run, { mode = 'mock' } = {}) {
   }
 
   // A stop or fault returns to the caller with its honest verdict. Faults are not policy denials.
-  if (fails.length || faults.length) {
-    const f = (fails.length ? fails : faults)[0];
-    const refused = fails.length > 0;
+  if (refused || failed) {
+    const f = fails[0] || faults[0];
     raw.push({
       n: 3, kind: 'tool-refused',
-      label: `${refused ? 'Refused' : 'Failed'}: ${f.label || f.id}. ${f.evidence || ''}`,
+      label: f
+        ? `${refused ? 'Refused' : 'Failed'}: ${f.label || f.id}. ${f.evidence || ''}`
+        : `${refused ? 'Refused' : 'Failed'}: ${replyReading?.message || 'The reply is not a completed result.'}`,
       from: 'gateway', to: 'agent', verdict: refused ? 'deny' : 'error', mock, traceparent: tp('a3'),
       request: {},
       response: structuredClone(run.trace?.response ?? {}),
@@ -105,7 +110,7 @@ export function hopsOf(run, { mode = 'mock' } = {}) {
   }
 
   // The reply hop: the agent answers from the run's own result (only when the call completed).
-  if (!fails.length && !faults.length) {
+  if (!refused && !failed) {
     const text = call
       ? firstText(run.trace?.response?.body)
       : `${(run.trace?.response?.body?.result?.tools ?? run.trace?.response?.body?.tools ?? []).length} tool(s) listed`;
