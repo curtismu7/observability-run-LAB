@@ -126,7 +126,9 @@ export default function AgentRunTab() {
         starter={{ title: "travel-assistant at Larkspur Air", blurb: "Type what a traveller would say, or pick a case. Each one runs through the gateway and the evidence column draws what every layer did." }}
         turns={turns}
         scrollKey={last?.id}
-        chips={{ label: "What to type", items: UC.map((u) => ({ id: u.id, text: u.text, stops: u.stops, onPick: () => ask(u.text) })) }}
+        picker={{ heading: "All prompts", label: "All prompts", groups: [
+          { label: "Try one", items: UC.map((u) => ({ id: u.id, text: u.text, title: u.text, onPick: () => ask(u.text) })) },
+        ] }}
         composer={{
           kind: "chat", running: live.playing || !!last?.working, maxLength: 200,
           placeholder: "Type what a traveller would say",

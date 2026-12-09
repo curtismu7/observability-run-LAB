@@ -182,7 +182,7 @@ export default function TopMenu({
           </button>
         )}
         {onReset && (
-          <button type="button" data-testid="reset" onClick={onReset}>Reset</button>
+          <button type="button" data-testid="reset" onClick={() => { onReset(); try { window.dispatchEvent(new CustomEvent("lab:top-menu-reset")); } catch { /* headless */ } }}>Reset</button>
         )}
         {extra && <span className="top-menu__extra">{extra}</span>}
         {children}

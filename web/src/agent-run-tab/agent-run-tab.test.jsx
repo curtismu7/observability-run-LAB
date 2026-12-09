@@ -36,7 +36,7 @@ describe("Agent run tab", () => {
     post.mockResolvedValueOnce({ ok: true, status: 200, data: { hops: OK_HOPS, run: { id: "call-1" } } });
     render(<AgentRunTab />);
     expect(screen.getByTestId("starters")).toHaveTextContent("travel-assistant at Larkspur Air");
-    fireEvent.click(screen.getByRole("button", { name: "book a business seat to Denver for $380" }));
+    fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "book" } });
     expect(post).toHaveBeenCalledWith("/api/gateway/call", expect.objectContaining({ tool: "flights__book_flight", caller: "agent" }));
     expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent("simulated result for flights__book_flight");
     expect(screen.getByTestId("decision")).toHaveTextContent("ALLOWED");
@@ -46,7 +46,7 @@ describe("Agent run tab", () => {
   test("a refusal is a deny hop: the reply says what stopped it, nothing invented", async () => {
     post.mockResolvedValueOnce({ ok: true, status: 403, data: { hops: DENY_HOPS, run: { id: "call-2" } } });
     render(<AgentRunTab />);
-    fireEvent.click(screen.getByRole("button", { name: "export every booking on file" }));
+    fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "hidden" } });
     expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent(/could not complete/i);
     expect(screen.getByTestId("decision")).toHaveTextContent("REFUSED");
     expect(screen.getByTestId("agent-status")).toHaveTextContent("Refused");
@@ -55,7 +55,7 @@ describe("Agent run tab", () => {
   test("a 403 refusal that carries hops is a run: the evidence shows the deny", async () => {
     post.mockResolvedValueOnce({ ok: false, status: 403, data: { hops: DENY_HOPS, run: { id: "call-403" } } });
     render(<AgentRunTab />);
-    fireEvent.click(screen.getByRole("button", { name: "export every booking on file" }));
+    fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "hidden" } });
     expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent(/could not complete/i);
     expect(screen.getByTestId("decision")).toHaveTextContent("REFUSED");
     await waitFor(() => expect(screen.getByTestId("evidence-column")).toBeInTheDocument());
@@ -64,14 +64,14 @@ describe("Agent run tab", () => {
   test("a failed request answers with the server's own words, no reply is invented", async () => {
     post.mockResolvedValueOnce({ ok: false, status: 500, data: { error: "server_error", message: "the run failed (HTTP 500)" } });
     render(<AgentRunTab />);
-    fireEvent.click(screen.getByRole("button", { name: "show my upcoming trips" }));
+    fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "trips" } });
     expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent(/the run failed/i);
   });
 
   test("the evidence column gets the run's hops and the save/replay state", async () => {
     post.mockResolvedValueOnce({ ok: true, status: 200, data: { hops: OK_HOPS, run: { id: "call-3" } } });
     render(<AgentRunTab />);
-    fireEvent.click(screen.getByRole("button", { name: "what is the status of my flight to Toronto" }));
+    fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "status" } });
     await screen.findByTestId("turn-answer-text");
     await waitFor(() => expect(screen.getByTestId("evidence-column")).toBeInTheDocument());
     expect(within(screen.getByTestId("evidence-column")).getAllByText(/Gateway|Call|Reply/).length).toBeGreaterThan(0);
@@ -135,7 +135,7 @@ test.each(["what seat am I in?", "change my seat", "don't book anything", "what'
 test("a question after a run sends nothing and leaves the run in place", async () => {
   post.mockResolvedValueOnce({ ok: true, status: 200, data: { hops: OK_HOPS, run: { id: "call-s" } } });
   render(<AgentRunTab />);
-  fireEvent.click(screen.getByRole("button", { name: "book a business seat to Denver for $380" }));
+  fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "book" } });
   await screen.findByTestId("turn-answer-text");
   await waitFor(() => expect(screen.getByTestId("agent-status")).toHaveTextContent("Done"));
   fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "what's the weather" } });
