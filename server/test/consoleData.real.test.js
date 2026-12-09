@@ -37,7 +37,7 @@ function realResponse() {
     assert.equal(result.ok, false);
     return {
       ...result,
-      hops: hopsOf({ kind: "call", caller: cfg.callers[0], tool: TOOL, view: "aggregate", trace: result.trace }, { mode: "real" }),
+      hops: hopsOf({ kind: "call", caller: cfg.callers[0], tool: TOOL, view: "aggregate", ...result }, { mode: "real" }),
       run: { id: "real-stub-run" },
     };
   });

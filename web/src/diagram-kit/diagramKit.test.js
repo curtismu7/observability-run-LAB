@@ -1,7 +1,8 @@
 // The kit's own tests. They run wherever the kit is vendored (it is not copied with it): vitest, jsdom or node.
 import { describe, expect, it } from "vitest";
 import { Position, getBezierPath } from "@xyflow/react";
-import { boxPassport, curveOf, inOutPoint, labelOverlaps, labelSize, placeLabels, pointAt, sidePoint, slotPoint, sourceHref, sourceLabel } from "./diagramKit.js";
+import { arrowPath, boxPassport, curveOf, inOutPoint, labelOverlaps, labelSize, placeLabels, pointAt, sidePoint, slotPoint, sourceHref, sourceLabel } from "./diagramKit.js";
+import { graphWithRunHops } from "../agent-run/TopologyView.jsx";
 
 const REV = "d".repeat(40);
 const box = (x, y, w = 200, h = 64) => ({ x, y, w, h });
@@ -78,6 +79,11 @@ describe("boxPassport", () => {
       expect(pa.calls).toEqual([{ id: "a->b", from: "a", to: "b", arrow: "exchange", hop: hop(1) }]);
       expect(pb.calls.map((c) => [c.id, c.from, c.to])).toEqual([["a->b", "a", "b"], ["b->c", "b", "c"]]);
     });
+    it("an explicit graph's edge id joins the run hop carried by the Topology canvas", () => {
+      const graph = graphWithRunHops({ nodes: [{ id: "a" }, { id: "b" }], edges: [{ id: "h1", source: "a", target: "b" }] }, [hop(1)]);
+      expect(graph.edges[0].hop).toEqual(hop(1));
+      expect(boxPassport(graph, "b").calls[0].hop).toEqual(hop(1));
+    });
     it("a box the hop does not touch has no calls; an edge without a hop adds none", () => {
       expect(boxPassport(gd(), "e").calls).toEqual([]);
       expect(boxPassport(gd({ edges: [{ source: "c", target: "d", hop: hop(3) }] }), "d").calls.length).toBe(1);
@@ -87,6 +93,21 @@ describe("boxPassport", () => {
       const d = gd({ edges: [{ source: "a", target: "ghost", hop: hop(9) }] });
       expect(boxPassport(d, "a").calls.length).toBe(1); // only the real edge
     });
+  });
+});
+
+describe("arrow and badge geometry", () => {
+  it("uses the exact same bottom-detour path for the SVG edge and the placement curve", () => {
+    const edge = { sourceX: 100, sourceY: 100, sourcePosition: Position.Bottom, targetX: 300, targetY: 100, targetPosition: Position.Bottom };
+    const path = arrowPath(edge);
+    const curve = curveOf([edge.sourceX, edge.sourceY, edge.sourcePosition], [edge.targetX, edge.targetY, edge.targetPosition]);
+    const numbers = path.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g).map(Number);
+    expect(curve).toEqual([[numbers[0], numbers[1]], [numbers[2], numbers[3]], [numbers[4], numbers[5]], [numbers[6], numbers[7]]]);
+    // the arrow starts and ends ON the handles (a floating head was the bug) and dips 44 px below them in the middle
+    expect(curve[0]).toEqual([edge.sourceX, edge.sourceY]);
+    expect(curve[3]).toEqual([edge.targetX, edge.targetY]);
+    expect(pointAt(curve, 0.5)[1]).toBeCloseTo(edge.sourceY + 44, 5);
+    expect(arrowPath({ ...edge, sourcePosition: Position.Right, targetPosition: Position.Left })).toBe(getBezierPath({ ...edge, sourcePosition: Position.Right, targetPosition: Position.Left })[0]);
   });
 });
 
@@ -161,5 +182,26 @@ describe("placing the labels", () => {
     }
     expect(before).toBeGreaterThan(20); // the scenes are crowded enough to matter
     expect(after).toBeLessThan(before / 4);
+  });
+});
+
+// Mock v2 acceptance (2026-12-06, finding 2): an arrow that would run behind another box, or over an arrow already drawn, arcs above (top to
+// top) or beside the row instead. Every same-side pair detours, each with its own depth (sag), and the labels follow the same curve.
+describe("same-side detours", () => {
+  const at = (sourcePosition, targetPosition, extra = {}) => ({ sourceX: 100, sourceY: 100, sourcePosition, targetX: 700, targetY: 100, targetPosition, ...extra });
+  it("top to top arcs ABOVE the handles, by the given sag", () => {
+    const curve = curveOf([100, 100, Position.Top], [700, 100, Position.Top], 90);
+    expect(curve[0]).toEqual([100, 100]); expect(curve[3]).toEqual([700, 100]);
+    expect(pointAt(curve, 0.5)[1]).toBeCloseTo(100 - 90, 5);
+    expect(arrowPath(at(Position.Top, Position.Top, { sag: 90 }))).toBe("M100,100 C100,-20 700,-20 700,100");
+  });
+  it("right to right and left to left bulge sideways; bottom to bottom keeps its 44 px default", () => {
+    expect(pointAt(curveOf([100, 100, Position.Right], [100, 500, Position.Right], 60), 0.5)[0]).toBeCloseTo(160, 5);
+    expect(pointAt(curveOf([100, 100, Position.Left], [100, 500, Position.Left], 60), 0.5)[0]).toBeCloseTo(40, 5);
+    expect(pointAt(curveOf([100, 100, Position.Bottom], [700, 100, Position.Bottom]), 0.5)[1]).toBeCloseTo(144, 5);
+  });
+  it("placeLabels puts a detour's label on its arc, not on the straight line between the ends", () => {
+    const placed = placeLabels({ edges: [{ id: "a", text: "3. Over the top", from: [100, 100, Position.Top], to: [700, 100, Position.Top], sag: 120 }], boxes: [] });
+    expect(placed.get("a").y).toBeCloseTo(100 - 120, 0);
   });
 });

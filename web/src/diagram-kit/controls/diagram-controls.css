@@ -1,0 +1,19 @@
+/* Optional D7 diagram controls. Tokens only; the host diagram owns its canvas. */
+.dk-stepbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.dk-stepbar button, .dk-stepbar select { min-height: 36px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--control-bg, var(--surface)); color: var(--text); font: var(--w-semi) var(--fs-sm)/1.4 var(--font-primary); }
+.dk-stepbar button { display: inline-flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); cursor: pointer; }
+.dk-stepbar button:hover:not(:disabled) { background: var(--surface-2); }
+.dk-stepbar select { cursor: pointer; padding: var(--s-2); }
+.dk-stepbar button:focus-visible, .dk-stepbar select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.dk-stepbar button:disabled, .dk-stepbar select:disabled { cursor: not-allowed; color: var(--muted); background: var(--surface-2); }
+.dk-stepbar .dk-stepbar__go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.dk-stepbar .dk-stepbar__go:disabled { background: var(--surface-2); color: var(--muted); }
+.dk-stepbar__go .ic { width: 1rem; height: 1rem; }
+.dk-stepbar__speed { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--text-body); font-size: var(--fs-sm); }
+.dk-stepbar [data-testid="step-reset"] { margin-inline-start: auto; background: var(--surface); color: var(--link); }
+.dk-stepbar__count { color: var(--text); font-weight: var(--w-bold); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+@media (max-width: 599px) {
+  .dk-stepbar [data-testid="step-reset"] { margin-inline-start: 0; }
+  .dk-stepbar button, .dk-stepbar select { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .dk-stepbar * { animation: none; transition: none; } }

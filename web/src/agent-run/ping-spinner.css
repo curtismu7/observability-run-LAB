@@ -1,7 +1,7 @@
 /* The dancing Ping mark, ported from AI-DEMO2's LoadingOverlay.css (ping-spinner block):
    a small lift/tilt/pulse on the official mark, never a generic circular loader.
    Tokens only; the reduced-motion rule leaves the identity visible without animating. */
-.ping-spinner { display: inline-flex; align-items: center; gap: 8px; }
+.ping-spinner { display: inline-flex; align-items: center; gap: var(--s-2); }
 .ping-spinner__visual { position: relative; display: grid; width: var(--ping-spinner-size); height: var(--ping-spinner-size); flex: 0 0 var(--ping-spinner-size); place-items: center; }
 .ping-spinner__mark {
   position: relative; z-index: 1; width: 55%; height: 55%; object-fit: contain; border-radius: 14%;

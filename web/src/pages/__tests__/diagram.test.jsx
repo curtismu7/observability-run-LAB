@@ -12,8 +12,9 @@ beforeEach(() => { window.location.hash = ""; document.documentElement.removeAtt
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe("the diagram is data, loaded by name (rule 17)", () => {
-  it("diagrams/gateway.json is a valid diagram-studio/1 file and is the only diagram", () => {
-    expect(diagramNames()).toEqual(["gateway"]);
+  it("the Run and agent request-flow diagrams are valid diagram-studio/1 data", () => {
+    expect(diagramNames()).toEqual(["agent-run", "gateway"]);
+    expect(validateDiagram(loadDiagram("agent-run"))).toEqual([]);
     expect(validateDiagram(loadDiagram("gateway"))).toEqual([]);
     expect(loadDiagram("nope")).toBeNull();
     expect(loadDiagram(undefined)).toBeNull();
@@ -80,7 +81,8 @@ describe("Limits page and theme", () => {
     mockServer({ "GET /api/rules": () => ({ limits: [{ id: "rug-pull", text: "Rug-pulls after the scan." }], rules: [{ id: "MT-HI-001", severity: "high", kind: "hidden-instruction", title: "Instruction tag" }] }) });
     const user = userEvent.setup();
     render(<App />);
-    await user.selectOptions(await screen.findByLabelText("Theme"), "dark");
+    await user.click(screen.getByRole("button", { name: "View: theme and text size" }));
+    await user.click(screen.getByTestId("view-theme-dark"));
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
     await user.click(screen.getByRole("link", { name: "Limits" }));
     expect(await screen.findByText("Rug-pulls after the scan.")).toBeInTheDocument();

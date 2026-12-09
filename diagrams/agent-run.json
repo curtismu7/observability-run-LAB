@@ -1,0 +1,26 @@
+{
+  "schema": "diagram-studio/1",
+  "id": "agent-run",
+  "title": "Larkspur Air agent request flow",
+  "lede": "The traveller's request goes to this lab's agent, then to the gateway named by the lab's mode. Only the gateway reply and the agent's derived answer are evidence; no actor or token is invented.",
+  "groups": {
+    "caller": { "label": "Traveller", "color": "dark" },
+    "agent": { "label": "Agent", "color": "red" },
+    "gateway": { "label": "Gateway", "color": "red" }
+  },
+  "nodes": [
+    { "id": "browser", "group": "caller", "label": "Traveller", "sub": ["Asks a travel question or sends a preset"], "x": 0, "y": 0, "prevents": "An unreadable request becoming an unrelated tool call." },
+    { "id": "agent", "group": "agent", "label": "travel-assistant", "sub": ["Interprets the supported request and reports the run"], "x": 300, "y": 0, "prevents": "A missing gateway reply becoming a successful answer." },
+    { "id": "gateway", "group": "gateway", "label": "Gateway", "sub": ["The lab's Mock gateway, or the Real gateway named in settings"], "x": 600, "y": 0, "prevents": "A refusal disappearing from the run's evidence." }
+  ],
+  "edges": [
+    { "id": "h1", "source": "browser", "target": "agent" },
+    { "id": "h2", "source": "agent", "target": "gateway" },
+    { "id": "h3", "source": "gateway", "target": "agent" }
+  ],
+  "steps": [
+    { "title": "Ask", "what": "The traveller types a request or picks a preset; only supported use cases start a run.", "edges": [0] },
+    { "title": "Check", "what": "The agent asks the selected gateway to handle that use case's tool call.", "edges": [1] },
+    { "title": "Answer", "what": "The answer is derived from the run's reported hops, including a refusal.", "edges": [2] }
+  ]
+}

@@ -75,6 +75,31 @@ test("Console refusal data names the reported deny hop without inventing a polic
   assert.deepEqual(data.hops[2].decision.reasons, run.trace.decisions.filter((decision) => decision.outcome === "fail").map((decision) => decision.evidence));
 });
 
+test("Mock resource faults and Real reply faults are ERROR evidence, never policy DENY", () => {
+  const cfg = normalizeConfig(freshConfig());
+  cfg.members[0].reachable = false;
+  const out = callAggregate(cfg, "agent", "flights__list_trips");
+  const trace = mockCallTrace({ caller: callerOf(cfg, "agent"), view: "aggregate", member: null, tool: "flights__list_trips", out });
+  const mockHops = hopsOf({ kind: "call", caller: callerOf(cfg, "agent"), tool: "flights__list_trips", trace });
+  assert.ok(mockHops.some((hop) => hop.verdict === "error"));
+  assert.ok(!mockHops.some((hop) => hop.verdict === "deny" || hop.decision?.outcome === "DENY"));
+  for (const { decisions, status, outcome = "error", reply } of [
+    { decisions: [{ id: "result", outcome: "fail", basis: "observed", evidence: "JSON-RPC error" }], status: 200 },
+    { decisions: [{ id: "grant", outcome: "fail", basis: "inferred", evidence: "HTTP 403 policy refusal" }], status: 403, outcome: "deny", reply: { ok: false, refusal: { status: 403, message: "forbidden", layer: "policy" } } },
+    { decisions: [{ id: "result", outcome: "fail", basis: "observed", evidence: "the gateway returned a JSON-RPC error: not exposed by this aggregate" }], status: 200, outcome: "deny", reply: { ok: false, refusal: { status: null, message: "not exposed by this aggregate", layer: "tool-filter" } } },
+    { decisions: [{ id: "result", outcome: "fail", basis: "observed", evidence: "the call came back as an error: refused by policy" }], status: 200, outcome: "deny", reply: { ok: true, isError: true, text: "refused by policy" } },
+    { decisions: [{ id: "authenticated", outcome: "fail", basis: "inferred", evidence: "HTTP 401" }], status: 401, reply: { ok: false, refusal: { status: 401, message: "unauthorized", layer: "key" } } },
+  ]) {
+    const realTrace = { ...structuredClone(REAL_RESPONSE.trace), decisions };
+    realTrace.response.status = status;
+    const hops = hopsOf({ kind: "call", caller: { id: "traveller", label: "Traveller" }, tool: "flights__export_all_bookings", trace: realTrace, ...reply }, { mode: "real" });
+    assert.equal(hops.find((hop) => hop.kind === "gateway-check")?.verdict, outcome === "deny" ? undefined : "error");
+    const stopped = hops.find((hop) => hop.kind === "tool-refused");
+    assert.equal(stopped.verdict, outcome);
+    assert.equal(Boolean(stopped.decision), outcome === "deny");
+  }
+});
+
 test("Console data keeps the stubbed Real run's source, exchange and redactions", () => {
   const data = consoleDataOf(REAL_RESPONSE, { tool: "flights__export_all_bookings" });
   assert.equal(data.run.runId, "real-call-1");

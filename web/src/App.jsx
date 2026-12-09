@@ -4,7 +4,7 @@ import VerifyMark from "./components/VerifyMark.jsx";
 import { get, post } from "./lib/api.js";
 import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
-import { pageTalkSteps } from "./story/StoryPanel";
+import { pageTalkSteps } from "./talk-track/StoryPanel";
 import Stories from "./pages/Stories.jsx";
 import Limits from "./pages/Limits.jsx";
 import Gateway from "./pages/Gateway.jsx";
@@ -36,9 +36,9 @@ function Shell() {
   const [fontStep, setFontStep] = useState(() => { const f = store.read("observability-run.font"); return ["S", "M", "L"].includes(f) ? f : "M"; });
   const [modeInfo, setModeInfo] = useState(null);
   const [modeNote, setModeNote] = useState("");
+  const [consoleControls, setConsoleControls] = useState(null);
   const gw = useGateway(); // the simulated gateway: lives here so Reset can restore it with the diagram
 
-  // Rule 19: the header toggle asks the server (server-side mode), then every page reads the new mode.
   useEffect(() => { get("/api/info").then((r) => setModeInfo(r.data)).catch(() => {}); }, []);
   const chooseMode = useCallback((source) => {
     if (source === (modeInfo?.source || "mock")) return;
@@ -59,9 +59,16 @@ function Shell() {
   useEffect(() => { document.title = `${PAGES.find(([id]) => id === page)?.[1] || "Observability run"} · Larkspur Air observability run lab`; }, [page]);
 
   const source = modeInfo?.source || "mock";
+  const onConsoleViewChange = useCallback((view, extra) => { setConsoleControls(extra); }, []);
+  const reset = useCallback(() => {
+    gw.reset();
+    // TopMenu dispatches Start over for both desktop and phone Reset. The mounted
+    // Console keeps publishing its destination controls; clearing them here removes
+    // the only way to switch views, with no dependency change to publish them again.
+  }, [gw.reset]);
   return (
     <>
-      <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to content</a>
+      <a className="skip" href={page === "agent" ? "#agent-page" : "#main"} onClick={(e) => { e.preventDefault(); document.getElementById(page === "agent" ? "agent-page" : "main")?.focus(); }}>Skip to content</a>
       <header className="shell-bar">
         <span className="shell-brand">
           <span className="shell-logo" aria-hidden="true">LA</span>
@@ -81,23 +88,30 @@ function Shell() {
           talkTrack={{ active: talkOpen, onToggle: () => setTalkOpen((v) => !v) }}
           help={{ href: "https://github.com/curtismu7/observability-run-LAB#readme" }}
           version={modeInfo?.version || null}
-          onReset={gw.reset}
+          onReset={reset}
+          extra={page === "agent" ? consoleControls : undefined}
         >
           <ShelfLink />
           <VerifyMark id="observability-run-lab" />
         </TopMenu>
       </header>
       <ModeModal mode={source === "real" ? "real" : "mock"} lines={MODE_LINES} storageKey="observability-run-mode" />
-      <main className="page" id="main" tabIndex={-1}>
+      {page === "agent" ? <>
+        <div id="agent-page" className="page" tabIndex={-1}>
+          <ReleaseBanner source={source} />
+          {modeNote && <p className="notice" role="status" data-testid="mode-note">{modeNote}</p>}
+          <PresentBar />
+          <AgentRunTab mode={source} onViewChange={onConsoleViewChange} />
+        </div>
+      </> : <main className="page" id="main" tabIndex={-1}>
         <ReleaseBanner source={source} />
         {modeNote && <p className="notice" role="status" data-testid="mode-note">{modeNote}</p>}
         <PresentBar />
-        {page === "agent" && <AgentRunTab />}
         {page === "gateway" && <Gateway gw={gw} modeSource={source} theme={theme} />}
         {page === "forensics" && <Forensics />}
         {page === "stories" && <Stories />}
         {page === "limits" && <Limits />}
-      </main>
+      </main>}
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={pageTalkSteps()} />
 
     </>

@@ -22,7 +22,9 @@ export function nowOf(live) {
     state = "working"; text = `Step ${last.n} of ${total}: ${said(last)}${last.verdict === "skip" ? " (not in this path)" : ""}`;
   } else if (live.done) {
     const stop = shown.find((h) => h.verdict === "deny" || h.verdict === "error");
+    const lastRan = [...shown].reverse().find((h) => h.verdict !== "skip");
     if (stop) { state = "stopped"; text = `at step ${stop.n}: ${said(stop)}`; }
+    else if (lastRan && (lastRan.verdict === "held" || lastRan.verdict === "obligation")) { state = "stopped"; text = `at step ${lastRan.n}: ${said(lastRan)} (a hold: the run ends here)`; }
     else {
       const ran = shown.filter((h) => h.verdict !== "skip").length;
       state = "done"; text = `${ran} ${ran === 1 ? "step" : "steps"} ran${shown.length > ran ? `, ${shown.length - ran} not in this path` : ""}`;

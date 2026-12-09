@@ -68,7 +68,7 @@ Under the chain the page shows the shared run-observability panel for ONE run: t
 
 ## Test
 
-`npm test` runs the server (`node --test`), web (vitest), the forbidden-strings gate test and the pin tests of the vendored `GatewayTrace` and run-observability files. `npm run build`, `npm run content-pack` and `npm run doctor` are the other checks. The CI also runs the forbidden-strings gate, gitleaks and the attribution check. Run `scripts/check-ui-standard.sh` after touching the vendored stylesheet.
+`npm test` runs the server (`node --test`), web (vitest), the forbidden-strings gate test and the pin tests of the vendored `GatewayTrace`, run-observability and shared Story dependency files. `npm run build`, `npm run content-pack` and `npm run doctor` are the other checks. The CI also runs the forbidden-strings gate, gitleaks and the attribution check. Run `scripts/check-ui-standard.sh` after touching the vendored stylesheet.
 
 ## Security rules
 

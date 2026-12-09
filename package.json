@@ -14,7 +14,7 @@
   },
   "scripts": {
     "start": "npm start -w server",
-    "test": "npm test -w server && npm test -w web && node --test scripts/check-forbidden-strings.test.mjs scripts/gateway-trace.test.mjs scripts/run-observability.pin.test.mjs",
+    "test": "npm test -w server && npm test -w web && node --test scripts/check-forbidden-strings.test.mjs scripts/gateway-trace.test.mjs scripts/run-observability.pin.test.mjs scripts/story.pin.test.mjs",
     "build": "npm run build -w web",
     "doctor": "node scripts/doctor.mjs",
     "prepare": "git config core.hooksPath .githooks || true",

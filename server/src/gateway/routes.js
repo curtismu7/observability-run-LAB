@@ -170,7 +170,7 @@ export function createGatewayRouter({ getMode = () => 'mock', env = process.env,
     const run = runs.begin('list', req.body.caller, req.body.app);
     const out = await run.step('tools/list', () => real.list(cfg, req.body.app, req.body.caller));
     run.end();
-    res.json({ claim: REAL_CLAIM, reading: READING, app: req.body.app, caller: req.body.caller, ...out, hops: hopsOf({ kind: 'list', caller: { id: req.body.caller, label: req.body.caller }, app: req.body.app, trace: out.trace }, { mode: 'real' }), ...runField(run.id) });
+    res.json({ claim: REAL_CLAIM, reading: READING, app: req.body.app, caller: req.body.caller, ...out, hops: hopsOf({ kind: 'list', caller: { id: req.body.caller, label: req.body.caller }, app: req.body.app, ...out }, { mode: 'real' }), ...runField(run.id) });
   }));
 
   // Only a name that is NOT in this caller's listing is sent: this route tests the refusal, it never runs a listed tool.
@@ -185,11 +185,11 @@ export function createGatewayRouter({ getMode = () => 'mock', env = process.env,
     if (seen.ok && seen.tools.some((t) => t.name === req.body.tool)) {
       run.skipped('The tools/call was not sent: that name is in the caller\'s listing, and this page only sends a name the caller was not shown.');
       run.end();
-      return res.status(409).json({ error: 'listed_tool', message: 'That tool is in this caller\'s listing. This page only tests that a hidden name is refused; call a listed tool from the Server page, behind the confirm dialog.', listTrace: seen.trace, ...runField(run.id) });
+      return res.status(409).json({ error: 'listed_tool', message: 'That tool is in this caller\'s listing. This page only tests that a hidden name is refused; call a listed tool from the Server page, behind the confirm dialog.', listTrace: seen.trace, hops: hopsOf({ kind: 'list', caller: { id: req.body.caller, label: req.body.caller }, app: req.body.app, ...seen }, { mode: 'real' }), ...runField(run.id) });
     }
     const out = await run.step('tools/call', () => real.callHidden(cfg, req.body.app, req.body.caller, req.body.tool));
     run.end();
-    res.json({ claim: REAL_CLAIM, reading: READING, app: req.body.app, caller: req.body.caller, tool: req.body.tool, listedFirst: seen.ok, listTrace: seen.trace, ...out, hops: hopsOf({ kind: 'call', caller: { id: req.body.caller, label: req.body.caller }, tool: req.body.tool, app: req.body.app, trace: out.trace }, { mode: 'real' }), ...runField(run.id) });
+    res.json({ claim: REAL_CLAIM, reading: READING, app: req.body.app, caller: req.body.caller, tool: req.body.tool, listedFirst: seen.ok, listTrace: seen.trace, ...out, hops: hopsOf({ kind: 'call', caller: { id: req.body.caller, label: req.body.caller }, tool: req.body.tool, app: req.body.app, ...out }, { mode: 'real' }), ...runField(run.id) });
   }));
 
   // The record of one run (rule 27), asked for by the id the run's own answer carried. Only the current mode's runs are answered: a Mock run never comes back as a Real reply

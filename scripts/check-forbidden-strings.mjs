@@ -62,7 +62,10 @@ export function main({ env = process.env, root, trackedFiles, fsImpl = fs, out =
     return 1;
   }
   const allowlist = JSON.parse(fsImpl.readFileSync(path.join(root, 'scripts', 'forbidden-allowlist.json'), 'utf8'));
-  const findings = scan({ files: trackedFiles, read: (f) => fsImpl.readFileSync(path.join(root, f)), forbidden: forbidden.strings, allowlist });
+  // A checked-out branch may replace a tracked vendored file before its verification update is committed.
+  // Ignore that deliberately absent path; never omit any file the branch actually contains.
+  const present = trackedFiles.filter((f) => fsImpl.existsSync(path.join(root, f)));
+  const findings = scan({ files: present, read: (f) => fsImpl.readFileSync(path.join(root, f)), forbidden: forbidden.strings, allowlist });
   for (const f of findings) err(`${f.file}:${f.line}  ${f.rule}  ${f.detail}`);
   if (findings.length) { err(`${findings.length} finding(s). Remove them, or (host/UUID only) add an allowlist entry with a reason.`); return 1; }
   out(`check-forbidden-strings: ok (${trackedFiles.length} files${forbidden.configured ? `, ${forbidden.strings.length} forbidden strings` : ''})`);
