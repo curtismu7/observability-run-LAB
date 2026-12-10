@@ -1,5 +1,5 @@
 import React from "react";
-import StoryPanel from "../story/StoryPanel.jsx";
+import StoryPanel from "../talk-track/StoryPanel.jsx";
 
 export default function Stories() {
   return (

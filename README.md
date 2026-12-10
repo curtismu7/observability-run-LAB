@@ -1,10 +1,10 @@
-# Larkspur Air observability run LAB
+# Ping Air observability run LAB
 
 Tier: Demo
 
 Repo: https://github.com/curtismu7/observability-run-LAB
 
-One page, one job: you run an agent (type a traveller request or pick a chip) and see **what each layer logged for that run** — agent, gateway, authorize, resource — in one honest pane. Airline-themed (the lab's own invented Larkspur Air persona, no real tenants).
+One page, one job: you run an agent (type a traveller request or pick a chip) and see **what each layer logged for that run** — agent, gateway, authorize, resource — in one honest pane. Airline-themed (the lab's own invented Ping Air persona, no real tenants).
 
 - **Mock** simulates the agent run in this process (nothing leaves your computer). The lab's own simulation computes each layer's log lines, decisions and tokens, every row labelled simulated.
 - **Real** (header toggle) asks the gateway named in your `OBSRUN_*` settings. Not configured: the button says how to configure it and the server answers 409 — never a fake success.
@@ -68,7 +68,7 @@ Under the chain the page shows the shared run-observability panel for ONE run: t
 
 ## Test
 
-`npm test` runs the server (`node --test`), web (vitest), the forbidden-strings gate test and the pin tests of the vendored `GatewayTrace` and run-observability files. `npm run build`, `npm run content-pack` and `npm run doctor` are the other checks. The CI also runs the forbidden-strings gate, gitleaks and the attribution check. Run `scripts/check-ui-standard.sh` after touching the vendored stylesheet.
+`npm test` runs the server (`node --test`), web (vitest), the forbidden-strings gate test and the pin tests of the vendored `GatewayTrace`, run-observability and shared Story dependency files. `npm run build`, `npm run content-pack` and `npm run doctor` are the other checks. The CI also runs the forbidden-strings gate, gitleaks and the attribution check. Run `scripts/check-ui-standard.sh` after touching the vendored stylesheet.
 
 ## Security rules
 

@@ -29,8 +29,8 @@ export function governanceOf(hops = []) {
     : checks.some((h) => v(h) === "error") ? "ERROR"
     : checks.every((h) => v(h) === "ok") ? "PERMIT" : null;
   if (!outcome) return null;
-  const source = checks.every((h) => h.mock === false) ? "real" : checks.some((h) => h.mock === true) ? "mock" : "unknown";
+  const source = checks.some((h) => h.basis === "inferred") ? "inferred" : checks.every((h) => h.mock === false) ? "real" : checks.some((h) => h.mock === true) ? "mock" : "unknown";
   const tools = [...new Set(ran.filter((h) => TOOLS.has(h.kind)).map(toolName).filter(Boolean))].slice(0, MAX_TOOLS);
-  const lead = source === "real" ? "Ping checked this run" : source === "mock" ? "Simulated check (mock gateway and policy)" : "Checked this run";
+  const lead = source === "inferred" ? "Inferred by this lab" : source === "real" ? "Ping checked this run" : source === "mock" ? "Simulated check (mock gateway and policy)" : "Checked this run";
   return { outcome, source, tools, text: `${lead}: ${outcome}${tools.length ? ` · tools covered: ${tools.join(", ")}` : ""}` };
 }

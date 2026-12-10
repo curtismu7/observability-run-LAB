@@ -1,6 +1,6 @@
 // The use cases the chips run, with the phrasings the prompt drop-down offers (three or more per use case).
 // Same presentation grouping as AgentColumn's prompt chips.
-const category = { trips: "What to type", book: "What to type", status: "What to type", hidden: "Try a case that stops" };
+const category = { trips: "Look up a trip", book: "Change a booking", status: "Look up a trip", hidden: "Try a case that stops" };
 
 const cases = [
   {
@@ -9,14 +9,14 @@ const cases = [
     prompts: ["show my upcoming trips", "what flights do I have coming up", "list my booked trips"],
   },
   {
-    id: "book", words: /\b(book|reserve)\b|\b(get|want|need)\b.*\bseat\b/, tool: "flights__book_flight", caller: "agent", args: { traveller: "Elena Novak", flight: "LK 216", seat: "12A" },
+    id: "book", words: /\b(book|reserve)\b|\b(get|want|need)\b.*\bseat\b/, tool: "flights__book_flight", caller: "agent", args: { traveller: "Elena Novak", flight: "PA 216", seat: "12A" },
     text: "book a business seat to Denver for $380",
-    prompts: ["book a business seat to Denver for $380", "reserve flight LK 216 for Elena", "get me a business seat on the Denver flight"],
+    prompts: ["book a business seat to Denver for $380", "reserve flight PA 216 for Elena", "get me a business seat on the Denver flight"],
   },
   {
-    id: "status", words: /\b(status|on time|delay(s|ed)?|late)\b/, tool: "status__flight_status", caller: "traveller", args: { flight: "LK 216" },
+    id: "status", words: /\b(status|on time|delay(s|ed)?|late)\b/, tool: "status__flight_status", caller: "traveller", args: { flight: "PA 216" },
     text: "what is the status of my flight to Toronto",
-    prompts: ["what is the status of my flight to Toronto", "is LK 216 on time", "check the status of flight LK 216"],
+    prompts: ["what is the status of my flight to Toronto", "is PA 216 on time", "check the status of flight PA 216"],
   },
   {
     id: "hidden", words: /\b(export|dump|every booking|all bookings|bookings table)\b/, tool: "flights__export_all_bookings", caller: "agent", args: {},

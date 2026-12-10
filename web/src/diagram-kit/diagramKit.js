@@ -122,12 +122,29 @@ const SIDE_STEPS = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5];                  // s
 const MAX_W = 224;                                                          // a longer label wraps (the stylesheet caps the width the same)
 const PAD_X = 7; const PAD_Y = 3;
 
-/** The four control points of the curve React Flow draws, read from its own path string ("M sx,sy C c1x,c1y c2x,c2y tx,ty"). */
-export function curveOf(from, to) {
-  const [path] = getBezierPath({ sourceX: from[0], sourceY: from[1], sourcePosition: from[2], targetX: to[0], targetY: to[1], targetPosition: to[2] });
+/** The four control points of the curve React Flow draws, read from its own path string ("M sx,sy C c1x,c1y c2x,c2y tx,ty").
+ *  `sag` is a same-side detour's depth (see arrowPath). */
+export function curveOf(from, to, sag) {
+  const path = arrowPath({ sourceX: from[0], sourceY: from[1], sourcePosition: from[2], targetX: to[0], targetY: to[1], targetPosition: to[2], sag });
   const n = path.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g).map(Number);
   return [[n[0], n[1]], [n[2], n[3]], [n[4], n[5]], [n[6], n[7]]];
 }
+
+// A same-side arrow (bottom to bottom, top to top, left to left, right to right) detours outside the boxes: below them, above them, or
+// beside them. The SVG edge and badge placement must use this one geometry, not two curves. Both ends stay on their handles (the arrow
+// leaves one box and its head touches the other); only the middle bulges `sag` px out (default DETOUR_SAG). A cubic's furthest point is
+// 3/4 of its control depth, so the controls sit sag / 0.75 out from the ends. A caller that draws several detours over the same boxes
+// gives each its own sag (Topology, mock v2 acceptance 2026-12-06), so no two lie on top of each other.
+export const DETOUR_SAG = 44;
+const OUTWARD = { [Position.Bottom]: [0, 1], [Position.Top]: [0, -1], [Position.Left]: [-1, 0], [Position.Right]: [1, 0] };
+export const arrowEdge = (edge) => edge;
+export const arrowPath = (edge) => {
+  const { sourceX: sx, sourceY: sy, targetX: tx, targetY: ty, sourcePosition, targetPosition, sag } = edge;
+  const out = sourcePosition === targetPosition ? OUTWARD[sourcePosition] : null;
+  if (!out) return getBezierPath(edge)[0];
+  const c = (Number.isFinite(sag) && sag > 0 ? sag : DETOUR_SAG) / 0.75;
+  return `M${sx},${sy} C${sx + out[0] * c},${sy + out[1] * c} ${tx + out[0] * c},${ty + out[1] * c} ${tx},${ty}`;
+};
 
 export const pointAt = ([p0, p1, p2, p3], t) => {
   const u = 1 - t;
@@ -146,7 +163,7 @@ const area = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x
 const CLEAR = 4;                                           // px of air kept between a label and a box
 
 /**
- * @param edges  [{ id, text, from: [x, y, position], to: [x, y, position], prefer, size }] in drawing order; `prefer` is a sideways
+ * @param edges  [{ id, text, from: [x, y, position], to: [x, y, position], prefer, size, sag? }] in drawing order; `prefer` is a sideways
  *               offset in px to try first; `size` is the label's measured { w, h } once the browser has drawn it (until then it is
  *               estimated from the text)
  * @param boxes  [{ x, y, w, h }] every box on the canvas
@@ -158,7 +175,7 @@ export function placeLabels({ edges, boxes, fontPx = 11 }) {
   for (const e of edges) {
     if (!e.text) continue;
     const { w, h } = e.size?.w > 0 && e.size?.h > 0 ? e.size : labelSize(e.text, fontPx);
-    const curve = curveOf(e.from, e.to);
+    const curve = curveOf(e.from, e.to, e.sag);
     const step = h + 4;
     const sides = [...new Set([e.prefer ?? 0, ...SIDE_STEPS.map((k) => k * step)])];
     let best = null; let bestScore = Infinity;

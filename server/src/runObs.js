@@ -59,7 +59,7 @@ const PRODUCT = {
 export const MOCK_PERSON = { id: 'elena.novak', label: 'Elena Novak' };
 const signIn = (at) => ({
   layer: 'person', product: PRODUCT.person, step: 'sign-in', outcome: 'info', cause: 'sign-in', who: MOCK_PERSON.id,
-  message: `${MOCK_PERSON.label} signed in to Larkspur Air (simulated single sign-on; the lab has no sign-in page, this row is the simulation of one). The agent below acts for this person.`,
+  message: `${MOCK_PERSON.label} signed in to Ping Air (simulated single sign-on; the lab has no sign-in page, this row is the simulation of one). The agent below acts for this person.`,
   detail: { person: MOCK_PERSON.id, simulatedSignIn: true, ...(at ? { sso: at } : {}) },
 });
 const where = (view, member) => (view === 'direct' ? `the member ${member.alias} used directly` : 'the aggregate');

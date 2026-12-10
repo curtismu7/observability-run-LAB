@@ -41,8 +41,8 @@ describe("the release-claim banner", () => {
       expect(screen.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
       const b = screen.getByTestId("release-banner");
       expect(b).toHaveTextContent(BANNER);
-      expect(b).toHaveTextContent(/Mock computes them in this process, Real asks your own gateway/);
-      await waitFor(() => expect(b).toHaveTextContent(/Mode: Mock \(simulated in this process/));
+      expect(b).not.toHaveTextContent("The run and its per-layer records are simulated in this lab");
+      expect(b).not.toHaveTextContent("Mode:");
     }
   });
   it("is still there in presenter mode, on every tab", async () => {
@@ -60,8 +60,10 @@ describe("the release-claim banner", () => {
     mockServer({ "GET /api/info": () => ({ source: "real", realAvailable: true, realReason: null }) });
     routeGatewayTo(gatewayOrigin());
     render(<App />);
-    await waitFor(() => expect(screen.getByTestId("release-banner")).toHaveTextContent(/Mode: Real/));
+    await waitFor(() => expect(screen.getByTestId("release-banner")).toHaveTextContent("Real: calls go to your configured gateway; each record says what it returned."));
     expect(screen.getByTestId("release-banner")).toHaveTextContent(BANNER);
+    expect(screen.getByTestId("release-banner")).not.toHaveTextContent("The run and its per-layer records are simulated in this lab");
+    expect(screen.getByTestId("release-banner")).not.toHaveTextContent("Mode:");
   });
 });
 

@@ -2,9 +2,9 @@
   "demos": [
     {
       "id": "observability-run-lab",
-      "name": "Larkspur Air observability run lab",
+      "name": "Ping Air observability run lab",
       "kind": "Demo",
-      "description": "Run a Larkspur Air agent request and read what each layer logged for that one run \u2014 agent, gateway, authorize (policy), resource server \u2014 in one pane: per-layer log lines with decisions (ALLOW / STEP_UP / DENY / INFO), the linked chain and the tokens. Mock simulates the whole run; Real measures your own gateway with your agent keys.",
+      "description": "Run a Ping Air agent request and read what each layer logged for that one run \u2014 agent, gateway, authorize (policy), resource server \u2014 in one pane: per-layer log lines with decisions (ALLOW / STEP_UP / DENY / INFO), the linked chain and the tokens. Mock simulates the whole run; Real measures your own gateway with your agent keys.",
       "url": "http://localhost:7848",
       "healthPath": "/api/health",
       "composeFile": "observability-run-LAB/docker-compose.yml",

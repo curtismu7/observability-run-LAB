@@ -8,7 +8,7 @@ export function Intro({ real }) {
   return (
     <section className="card gwl__intro" aria-labelledby="gwl-what">
       <h3 id="gwl-what">What this page shows</h3>
-      <p>When an agent acts for a Larkspur Air traveller, one request crosses four layers that each keep their own log: the <strong>agent</strong> decides, the <strong>agent gateway</strong> forwards, <strong>authorize</strong> (policy) decides, and the <strong>resource server</strong> answers. Through a gateway the members' tools are named <code>alias__tool</code>.</p>
+      <p>When an agent acts for a Ping Air traveller, one request crosses four layers that each keep their own log: the <strong>agent</strong> decides, the <strong>agent gateway</strong> forwards, <strong>authorize</strong> (policy) decides, and the <strong>resource server</strong> answers. Through a gateway the members' tools are named <code>alias__tool</code>.</p>
       <p><strong>The problem:</strong> those logs live in different consoles. After one run, nobody can say in one place what each layer decided or why — and a decision that cannot be traced cannot be trusted.</p>
       <p><strong>What this lab shows:</strong> one run, one pane. The evidence pane lists every layer's log entries for the request you just sent, each with its decision (ALLOW, STEP_UP, DENY or INFO), its raw line and its time; an INFO row is never shown as a pass, and nothing is shown as logged when it was simulated.</p>
       <p className="gwl__mode" data-testid="gwl-mode">

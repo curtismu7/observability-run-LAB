@@ -2,8 +2,8 @@
 // React Flow does not render edges in jsdom (nothing is measured), so the arrow's own drawing is checked in a real browser.
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ReactFlow } from "@xyflow/react";
-import { EdgeLabels, Passport, PassportActions } from "./DiagramKit.jsx";
+import { ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
+import { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } from "./DiagramKit.jsx";
 import { boxPassport, sidePoint } from "./diagramKit.js";
 
 // React Flow fits the view on a short timer; let it finish before the page is torn down, or it fires into a closed window.
@@ -23,6 +23,25 @@ const mount = (extra = {}) => render(
 );
 const label = (id) => screen.getByTestId(`dk-label-${id}`);
 
+function Adapter({ fitView }) {
+  Object.assign(useReactFlow(), { fitView });
+  return null;
+}
+
+describe("FitOpen", () => {
+  it("fits the expanded actor and the whole route through the supplied adapter", async () => {
+    const fitView = vi.fn();
+    const { rerender } = render(<ReactFlowProvider><Adapter fitView={fitView} /><FitOpen open={null} fitView={fitView} closePadding={0.17} /></ReactFlowProvider>);
+    rerender(<ReactFlowProvider><Adapter fitView={fitView} /><FitOpen open="agent" fitView={fitView} closePadding={0.17} /></ReactFlowProvider>);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 140)));
+    expect(fitView).toHaveBeenCalledWith({ nodes: [{ id: "agent" }], padding: 0.2, maxZoom: 1, duration: 250 });
+    rerender(<ReactFlowProvider><Adapter fitView={fitView} /><FitOpen open={null} fitView={fitView} closePadding={0.17} /></ReactFlowProvider>);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 140)));
+    expect(fitView).toHaveBeenLastCalledWith({ padding: 0.17, maxZoom: 1, duration: 250 });
+    expect(fitView).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("EdgeLabels", () => {
   it("draws one label per arrow that has text, in a layer above the boxes", () => {
     mount();
@@ -34,6 +53,27 @@ describe("EdgeLabels", () => {
     expect(label("e1").className).toContain("dk-label--on"); expect(label("e1").style.zIndex).toBe("3");
     expect(label("e0").className).not.toContain("dk-label--on"); expect(label("e0").style.zIndex).toBe("1");
     expect(label("e2").className).toContain("dk-label--dim"); expect(label("e2").className).toContain("dk-label--sel");
+  });
+  it("uses an item's supplied coordinates and retains automatic placement for the others", () => {
+    mount({ items: [{ ...items[0], at: { x: 37, y: -24 } }, items[1]] });
+    const supplied = label("e0");
+    expect(supplied.style.transform).toContain("translate(37px, -24px)");
+    expect(supplied.style.transform).toContain("translate(-50%, -50%)");
+    const automatic = label("e1").style.transform;
+    expect(automatic).toContain("translate");
+    expect(automatic).not.toBe(supplied.style.transform);
+  });
+  it("passes an item's style through (the sender's lane colour, kit round 3) and keeps its own placement and stacking", () => {
+    cleanup();
+    render(
+      <div style={{ width: 800, height: 400 }}>
+        <ReactFlow nodes={nodes} edges={[]} fitView><EdgeLabels items={[{ ...items[0], style: { "--lane": "var(--lane-agent)" } }, items[1]]} pointFor={sidePoint} /></ReactFlow>
+      </div>,
+    );
+    expect(label("e0").style.getPropertyValue("--lane")).toBe("var(--lane-agent)");
+    expect(label("e0").style.transform).toMatch(/translate/);
+    expect(label("e0").style.zIndex).toBe("1");
+    expect(label("e1").style.getPropertyValue("--lane")).toBe("");
   });
   it("takes no clicks unless asked: labels are clickable only when onSelect is given, and the click names its arrow", () => {
     mount(); expect(label("e0").className).not.toContain("dk-label--click");
@@ -123,6 +163,8 @@ describe("Passport calls (rule 24/24b: API calls and responses in the pop-up)", 
     expect(screen.getByTestId("dk-passport-sent")).toHaveTextContent("Exchange 1");
     expect(screen.getByTestId("dk-passport-sent")).toHaveTextContent("tokens issued");
     expect(screen.getByTestId("dk-passport-received")).toHaveTextContent("Received · 1");
+    expect(screen.getByTestId("dk-passport-sent")).toHaveClass("dk-sec--out", "dk-sec--sent");
+    expect(screen.getByTestId("dk-passport-received")).toHaveClass("dk-sec--in", "dk-sec--received");
     expect(screen.getByTestId("dk-passport-received").querySelector(".dk-call")).toHaveClass("dk-call--deny");
     expect(screen.getByText("deny")).toBeInTheDocument();
   });
@@ -159,5 +201,29 @@ describe("Passport calls (rule 24/24b: API calls and responses in the pop-up)", 
     render(<div onClick={outer}><PassportActions.Provider value={{ open: vi.fn(), close: vi.fn(), link: () => "" }}><Passport p={boxPassport(graph, "a")} /></PassportActions.Provider></div>);
     fireEvent.click(screen.getByRole("button", { name: "Exchange 1" }));
     expect(outer).not.toHaveBeenCalled();
+  });
+});
+
+// Mock v2 acceptance (2026-12-06, finding 9): React Flow hands an edge component its own props (animated, the handle ids, pathOptions...);
+// spread onto the SVG <path> they made React print an unknown-prop error on every Topology render.
+describe("ArrowNoLabel", () => {
+  it("passes only SVG-safe props to its path: no React warnings, no React Flow props on the element", () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { container } = render(
+      <svg><ArrowNoLabel id="h1" source="a" target="b" sourceX={0} sourceY={0} targetX={100} targetY={0} sourcePosition="right" targetPosition="left"
+        animated selected={false} selectable deletable={false} sourceHandleId="s-r" targetHandleId="t-l" pathOptions={{ curvature: 0.3 }} interactionWidth={12}
+        markerEnd="url(#m)" style={{ stroke: "red" }} data={{ sag: 60 }} label="x" labelX={1} labelY={2} /></svg>,
+    );
+    expect(err).not.toHaveBeenCalled();
+    const path = container.querySelector("path.react-flow__edge-path");
+    expect(path).not.toBeNull();
+    for (const a of ["animated", "sourcehandleid", "targethandleid", "pathoptions", "source", "target"]) expect(path.hasAttribute(a)).toBe(false);
+    expect(path.getAttribute("marker-end")).toBe("url(#m)");
+    expect(path.style.stroke).toBe("red");
+  });
+  it("draws a same-side detour with the edge's own sag (data.sag)", () => {
+    const { container } = render(<svg><ArrowNoLabel id="h2" sourceX={0} sourceY={100} targetX={600} targetY={100} sourcePosition="top" targetPosition="top" data={{ sag: 90 }} /></svg>);
+    const d = container.querySelector("path.react-flow__edge-path").getAttribute("d");
+    expect(d).toBe("M0,100 C0,-20 600,-20 600,100");
   });
 });

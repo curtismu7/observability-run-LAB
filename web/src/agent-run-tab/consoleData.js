@@ -11,7 +11,8 @@ export function consolePrompts() {
 /** The exchange this run already recorded; no exchange means no trace row. */
 export function consoleTraceOf(trace, tool = "") {
   if (!trace?.request || !trace?.response) return [];
-  return [{ step: 1, title: `Gateway check: tools/call ${tool || ""}`.trim(), status: trace.response.status ?? null, trace }];
+  const method = trace.request.body?.method === "tools/list" ? "tools/list" : "tools/call";
+  return [{ step: 1, title: `Gateway check: ${method}${method === "tools/call" ? ` ${tool || ""}` : ""}`.trim(), status: trace.response.status ?? null, trace }];
 }
 
 /** A pure view of one API response; nothing in `run` is changed. */

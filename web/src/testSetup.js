@@ -1,5 +1,8 @@
 import "@testing-library/jest-dom/vitest";
 
+// jsdom does not implement programmatic scrolling; shared UI tests observe it rather than performing layout.
+Element.prototype.scrollIntoView = Element.prototype.scrollIntoView || (() => {});
+
 // React Flow measures the DOM; jsdom has no layout, so give it the few browser APIs it reads.
 class RO { observe() {} unobserve() {} disconnect() {} }
 globalThis.ResizeObserver = globalThis.ResizeObserver || RO;

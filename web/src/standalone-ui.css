@@ -69,7 +69,9 @@
   --fs-xs: 0.8125rem; --fs-sm: 0.875rem; --fs-md: 1rem; --fs-lg: 1.2rem; --fs-xl: 1.44rem; --fs-2xl: 1.728rem;  /* NEW type scale, ratio 1.2, floor 13px */
   --w-regular: 400; --w-semi: 600; --w-bold: 700;  /* NEW: only three weights */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;  /* NEW spacing */
+  --s-0h: 2px; --s-1h: 6px; --s-2h: 10px;  /* half steps the kit already used (A0, 2026-12-07: values unchanged, now one place) */
   --r-sm: 6px; --r-md: 10px; --r-lg: 14px; --r-pill: 999px;  /* NEW radius */
+  --r-2xs: 2px; --r-xs: 4px; --r-smd: 8px;  /* radii the kit already used (A0, 2026-12-07: values unchanged, now one place) */
   --t-micro: 120ms; --t-short: 220ms; --t-long: 420ms;      /* NEW motion durations */
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);               /* NEW */
   --z-dock: 300; --z-modal: 400; --z-toast: 500; --z-tip: 600;  /* NEW layers */
@@ -151,10 +153,10 @@ body {
   background: var(--bg-lab);
   color: var(--text-body);
   font-family: var(--font-primary);
-  font-size: 0.875rem;  /* 14px at the default root; scales with the TopMenu Text size control */
+  font-size: var(--fs-sm);  /* 14px at the default root; scales with the TopMenu Text size control */
   line-height: 1.5;
-  padding-left: max(16px, env(safe-area-inset-left, 0px));
-  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-left: max(var(--s-4), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--s-4), env(safe-area-inset-right, 0px));
 }
 
 h1, h2, h3 {
@@ -193,13 +195,13 @@ textarea {
    in-repo apps (standalone/ap-*) still render it. Kept one more wave, stripeless (rule S1), until
    those apps migrate; labs that removed the banner are unaffected. */
 .banner {
-  margin: 12px 0 0;
-  padding: 10px 12px;
+  margin: var(--s-3) 0 0;
+  padding: var(--s-2h) var(--s-3);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-smd);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 0.8125rem;
+  font-size: var(--fs-xs);
 }
 
 /* Controls: every unselected control has a visible border. */
@@ -211,8 +213,8 @@ button {
   background: var(--control-bg, var(--surface));   /* --control-bg is set by the dark theme only (a neutral grey); light keeps the surface fill */
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 12px;
+  border-radius: var(--r-smd);
+  padding: var(--s-2) var(--s-3);
   font: inherit;
   font-weight: 600;
   min-height: 40px;
@@ -289,7 +291,7 @@ button[aria-pressed="true"] {
 .shell-brand__text {
   display: inline-flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--s-0h);
   min-width: 0;
   line-height: 1.2;
 }
@@ -338,7 +340,7 @@ button[aria-pressed="true"] {
 /* Phone width: no horizontal scroll. Layout grids drop to one column. */
 @media (max-width: 600px) {
   body {
-    font-size: 0.875rem;
+    font-size: var(--fs-sm);
   }
 }
 
@@ -374,19 +376,19 @@ button[aria-pressed="true"] {
   --dg-amber: var(--status-warn);
 }
 .dg-node {
-  padding: 8px 12px 8px 12px;
-  border-radius: 4px;
+  padding: var(--s-2) var(--s-3) var(--s-2) var(--s-3);
+  border-radius: var(--r-xs);
   background: var(--surface);
   color: var(--text);
-  font-size: 0.8125rem;
+  font-size: var(--fs-xs);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--s-0h);
   border: 2px solid var(--border);
   border-left-width: var(--dg-stripe);
 }
 .dg-node strong { font-weight: 700; }
-.dg-node span { font-size: 0.8125rem; overflow-wrap: anywhere; color: var(--text-body); }
+.dg-node span { font-size: var(--fs-xs); overflow-wrap: anywhere; color: var(--text-body); }
 .dg-node.hot { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .dg-dark  { border-left-color: var(--dg-dark); }
 .dg-blue  { border-left-color: var(--dg-blue); }
@@ -398,8 +400,8 @@ button[aria-pressed="true"] {
   background: var(--surface-2);
   color: var(--text);
   border: 1px solid var(--accent);
-  border-radius: 6px;
-  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  padding: var(--s-1h) var(--s-2h);
 }
 .dg-now b { color: var(--accent); }
 .edge-on .react-flow__edge-path { stroke: var(--accent); }
@@ -412,9 +414,9 @@ button[aria-pressed="true"] {
   display: inline-flex;
   align-items: center;
   min-height: 40px;
-  padding: 8px 12px;
+  padding: var(--s-2) var(--s-3);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-smd);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -429,42 +431,50 @@ button[aria-pressed="true"] {
 .shell-theme {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.8125rem;
+  gap: var(--s-1h);
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text);
 }
-.shell-theme select { min-height: 32px; padding: 4px 8px; }
+.shell-theme select { min-height: 32px; padding: var(--s-1) var(--s-2); }
 
 /* ===== Evidence lanes (owner-approved 2026-11-08; mock: customer-agent-LAB sequence and movie reel pages) =====
    One colour per actor lane in the sequence view and movie reel, from AI-DEMO2's SequenceReelDiagram hue
-   families (browser blue, agent orange, tool/gateway green, identity amber, back-end pink; no purple).
-   Used on borders, strokes and tile rings only, never as text colour. Apps use var(--lane-*) and add no literals. */
+   families (browser blue, agent orange (moved off red-orange toward yellow, owner 2026-12-06), tool/gateway green, identity amber, back-end pink; no purple).
+   Used on borders, strokes and tile rings only, never as text colour. Apps use var(--lane-*) and add no literals.
+   --lane-agent-line (owner 2026-12-06): the darker agent orange for every outline that marks the agent in light mode (5.18:1 on --bg);
+   dark mode uses --lane-agent itself.
+   Dark --lane-idp is gold #ffd23f (owner 2026-12-06): #ffa500 read as the agent orange #ff9633 (OKLab dE 0.043, hue 12 deg apart);
+   the gold is dE 0.143 and 32 deg away. Its dark siblings --lane-mcp-as/--lane-authorize are the lighter gold #ffe38a (dE 0.064 from it),
+   lighter than --lane-idp as in light mode. Light is unchanged. */
 :root {
   --lane-browser: #2a78d6; --lane-page: #5f98df; --lane-hitl: #5f98df;
-  --lane-agent: #eb6834; --lane-a2a: #f1946d;
+  --lane-agent: #d97a00; --lane-a2a: #e8a24f;
+  --lane-agent-line: #a35800;
   --lane-mcp: #1baf7a; --lane-gateway: #5fc8a1; --lane-privilege: #13805a; --lane-credentials: #8fd7bc;
   --lane-idp: #eda100; --lane-mcp-as: #f2bd4d; --lane-authorize: #f2bd4d;
   --lane-bff: #e87ba4; --lane-registry: #efa3c0; --lane-lab: var(--muted); --lane-neutral: var(--muted);
-  --lane-llm: color-mix(in oklab, #eb6834 60%, white); --lane-api: color-mix(in oklab, #e87ba4 55%, white); --lane-database: color-mix(in oklab, #e87ba4 30%, white);
+  --lane-llm: color-mix(in oklab, #d97a00 60%, white); --lane-api: color-mix(in oklab, #e87ba4 55%, white); --lane-database: color-mix(in oklab, #e87ba4 30%, white);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --lane-browser: #4a9eff; --lane-page: #7db8ff; --lane-hitl: #7db8ff;
-    --lane-agent: #ff6b4a; --lane-a2a: #ff9a80;
+    --lane-agent: #ff9633; --lane-a2a: #ffb873;
+    --lane-agent-line: var(--lane-agent);
     --lane-mcp: #2ed9a3; --lane-gateway: #6ee3bd; --lane-privilege: #3fcf94; --lane-credentials: #97ead0;
-    --lane-idp: #ffa500; --lane-mcp-as: #ffc04d; --lane-authorize: #ffc04d;
+    --lane-idp: #ffd23f; --lane-mcp-as: #ffe38a; --lane-authorize: #ffe38a;
     --lane-bff: #ff5599; --lane-registry: #ff88bb;
-    --lane-llm: color-mix(in oklab, #ff6b4a 80%, white); --lane-api: color-mix(in oklab, #ff5599 75%, white); --lane-database: color-mix(in oklab, #ff5599 55%, white);
+    --lane-llm: color-mix(in oklab, #ff9633 80%, white); --lane-api: color-mix(in oklab, #ff5599 75%, white); --lane-database: color-mix(in oklab, #ff5599 55%, white);
   }
 }
 :root[data-theme="dark"] {
   --lane-browser: #4a9eff; --lane-page: #7db8ff; --lane-hitl: #7db8ff;
-  --lane-agent: #ff6b4a; --lane-a2a: #ff9a80;
+  --lane-agent: #ff9633; --lane-a2a: #ffb873;
+  --lane-agent-line: var(--lane-agent);
   --lane-mcp: #2ed9a3; --lane-gateway: #6ee3bd; --lane-privilege: #3fcf94; --lane-credentials: #97ead0;
-  --lane-idp: #ffa500; --lane-mcp-as: #ffc04d; --lane-authorize: #ffc04d;
+  --lane-idp: #ffd23f; --lane-mcp-as: #ffe38a; --lane-authorize: #ffe38a;
   --lane-bff: #ff5599; --lane-registry: #ff88bb;
-  --lane-llm: color-mix(in oklab, #ff6b4a 80%, white); --lane-api: color-mix(in oklab, #ff5599 75%, white); --lane-database: color-mix(in oklab, #ff5599 55%, white);
+  --lane-llm: color-mix(in oklab, #ff9633 80%, white); --lane-api: color-mix(in oklab, #ff5599 75%, white); --lane-database: color-mix(in oklab, #ff5599 55%, white);
 }
 
 
@@ -479,10 +489,10 @@ button[aria-pressed="true"] {
   display: inline-block;
   padding: 0.1rem 0.55rem;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 0.8125rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   margin-left: 0.25rem;
 }
@@ -511,7 +521,7 @@ button[aria-pressed="true"] {
   margin: 0 0 1rem;
   padding: 0.9rem 1.1rem;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--r-md);
   background: var(--surface);
 }
 
@@ -524,7 +534,7 @@ button[aria-pressed="true"] {
 
 .story__eyebrow {
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--danger-text);
@@ -586,10 +596,10 @@ button[aria-pressed="true"] {
   place-items: center;
   min-width: 1.4rem;
   height: 1.4rem;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 0.8125rem;
+  font-size: var(--fs-xs);
 }
 
 .story__step[aria-pressed="true"] .story__n {
@@ -600,10 +610,10 @@ button[aria-pressed="true"] {
 .story__tag {
   margin-left: auto;
   padding: 0.05rem 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--status-warn);
   color: var(--status-warn);
-  font-size: 0.8125rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
 }
 
@@ -641,7 +651,7 @@ button[aria-pressed="true"] {
   display: inline-block;
   padding: 0 0.3em;
   border: 1px solid var(--danger-text);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--accent-soft);
   color: var(--danger-text);
   font: 0.8125rem var(--font-mono);
@@ -670,14 +680,14 @@ button[aria-pressed="true"] {
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   overflow: hidden;
 }
 
 .mode-toggle button {
   border: 0;
   border-radius: 0;
-  padding: 3px 12px;
+  padding: 3px var(--s-3);
   background: var(--surface-2);
   color: var(--text);
   font-size: 0.85rem;
@@ -714,6 +724,16 @@ button[aria-pressed="true"] {
 .shell-bar .seg button {
   color: color-mix(in srgb, var(--on-box) 80%, transparent);
 }
+/* An unpressed Mode segment has no surface of its own on the dark bar. Page-coloured button rules (button[aria-disabled]
+   here, and `.top-menu button` in labs that load top-menu.css after this sheet) painted a light one, which hid the word in
+   the light theme. Header row only: the View popover and phone sheet are page-coloured panels. */
+.shell-bar .top-menu__row .seg button:not([aria-pressed="true"]) {
+  background: transparent;
+}
+/* Locked (Real not configured): the bar's text colour; the lock icon and top-menu's dimming still say it is locked. */
+.shell-bar .top-menu__row .seg button[aria-disabled="true"]:not([aria-pressed="true"]) {
+  color: var(--on-box);
+}
 .shell-bar .seg button[aria-pressed="true"] {
   background: color-mix(in srgb, var(--on-box) 16%, transparent);
   color: var(--on-box);
@@ -726,7 +746,7 @@ button[aria-pressed="true"] {
   border: 1px solid color-mix(in srgb, var(--on-box) 30%, transparent);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--s-1h);
   text-decoration: none;
 }
 .shell-bar .tbtn:hover {
@@ -741,7 +761,7 @@ button[aria-pressed="true"] {
 .mode-chip {
   font: var(--w-bold) var(--fs-xs)/1 var(--font-primary);
   letter-spacing: 0;
-  padding: 5px 8px;
+  padding: 5px var(--s-2);
   border-radius: var(--r-pill);
   border: 1px solid currentColor;
 }
@@ -750,7 +770,7 @@ button[aria-pressed="true"] {
 .shell-bar .ic { width: 1.25em; height: 1.25em; flex: none; vertical-align: -0.25em; }
 @container shell (min-width: 600px) {
   .shell-bar .seg button { min-height: 32px; padding-block: 5px; }
-  .shell-bar .tbtn { min-height: 36px; padding-block: 6px; }
+  .shell-bar .tbtn { min-height: 36px; padding-block: var(--s-1h); }
 }
 @container shell (min-width: 600px) and (max-width: 1199px) {
   .tbtn__label {
@@ -766,13 +786,13 @@ button[aria-pressed="true"] {
 @container shell (max-width: 599px) {
   .shell-bar__nav, .shell-bar .hide-sm { display: none; }
   .shell-bar .tbtn.shell__menu { display: inline-flex; }
-  .shell-bar .seg button { padding-inline: 8px; }
+  .shell-bar .seg button { padding-inline: var(--s-2); }
 }
 /* Segmented control (mock stylesheet §5): the neutral container the Mode control and sheet groups use. */
 .seg {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: var(--s-0h);
   padding: 3px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
@@ -782,7 +802,7 @@ button[aria-pressed="true"] {
   border: 0;
   background: transparent;
   min-height: 34px;
-  padding: 7px 12px;
+  padding: 7px var(--s-3);
   border-radius: 7px;
   font-weight: var(--w-semi);
   color: var(--muted);
@@ -809,21 +829,21 @@ button[aria-pressed="true"] {
   display: grid;
   gap: var(--s-3);
 }
-.pop__row { display: grid; gap: 6px; }
+.pop__row { display: grid; gap: var(--s-1h); }
 .sheet {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   box-shadow: var(--shadow-1);
-  padding: var(--s-3) max(16px, env(safe-area-inset-left, 0px)) var(--s-4);
+  padding: var(--s-3) max(var(--s-4), env(safe-area-inset-left, 0px)) var(--s-4);
   display: grid;
   gap: var(--s-4);
 }
-.sheet__nav { display: grid; gap: 2px; }
+.sheet__nav { display: grid; gap: var(--s-0h); }
 .sheet__nav a {
   color: var(--text);
   text-decoration: none;
   font-weight: var(--w-semi);
-  padding: 11px 12px;
+  padding: 11px var(--s-3);
   border-radius: var(--r-sm);
   min-height: 44px;
 }
@@ -865,6 +885,98 @@ button[aria-pressed="true"] {
 .shell-bar .sheet,
 .shell-bar .pop {
   color: var(--text-body);
+}
+
+/* ===== Final UI messages and surfaces (standard sections 3.1-3.5, 3.10) =====
+   New status components opt in through a data attribute, so a lab's older .chip or
+   .verdict class keeps its own look until its conversion. */
+button.quiet { background: transparent; border-color: transparent; color: var(--link); padding-inline: var(--s-2); font-weight: var(--w-semi); }
+button.quiet:hover { background: color-mix(in srgb, var(--link) 8%, transparent); }
+button.danger { background: var(--control-bg, var(--surface)); color: var(--danger-text); border-color: color-mix(in srgb, var(--danger-text) 60%, var(--border)); }
+button[aria-disabled="true"] { cursor: not-allowed; opacity: 1; color: var(--muted); background: var(--surface-2); border-color: color-mix(in srgb, var(--border) 50%, transparent); }
+button.primary[aria-disabled="true"] { background: var(--accent-inactive); color: var(--on-accent); border-color: var(--accent-inactive); }
+.pick { border-radius: var(--r-pill); padding: 7px 14px; font-weight: var(--w-semi); }
+@media (max-width: 599px) { button { min-height: 44px; } }
+
+.chip[data-tone] { display: inline-flex; align-items: center; gap: var(--s-1h); flex-wrap: wrap; font: var(--w-semi) var(--fs-xs)/1 var(--font-primary); padding: 5px 9px; border-radius: var(--r-pill); border: 1px solid var(--chip-c, var(--border)); color: var(--chip-c, var(--text)); background: var(--chip-bg, var(--surface)); min-width: 0; overflow-wrap: anywhere; }
+.chip[data-tone]::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.chip[data-tone="ok"] { --chip-c: var(--status-ok); --chip-bg: var(--ok-bg); }
+.chip[data-tone="deny"] { --chip-c: var(--status-deny); --chip-bg: var(--deny-bg); }
+.chip[data-tone="deny"]::before { border-radius: var(--r-2xs); }
+.chip[data-tone="wait"] { --chip-c: var(--status-warn); --chip-bg: var(--warn-bg); }
+.chip[data-tone="wait"]::before { background: transparent; border: 2px solid currentColor; }
+.chip[data-tone="info"] { --chip-c: var(--status-info); --chip-bg: var(--info-bg); }
+.chip[data-tone="neutral"] { --chip-c: var(--text); --chip-bg: var(--surface-2); }
+.code-tag { font: var(--w-semi) var(--fs-xs)/1 var(--font-mono); padding: 3px var(--s-1h); border-radius: var(--r-xs); background: var(--surface-2); color: var(--text); }
+
+.notice[data-tone] { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--s-1) var(--s-3); align-items: start; padding: var(--s-3) var(--s-4); border: 1px solid var(--n-c, var(--border)); border-radius: var(--r-md); background: var(--n-bg, var(--surface)); color: var(--text-body); min-width: 0; overflow-wrap: anywhere; }
+.notice__icon { width: 24px; height: 24px; color: var(--n-c, var(--muted)); }
+.notice__title { font-weight: var(--w-bold); color: var(--text); }
+.notice__body { grid-column: 2; }
+.notice__act { grid-row: 1 / span 2; grid-column: 3; align-self: center; }
+.notice[data-tone="error"] { --n-c: var(--status-deny); --n-bg: var(--deny-bg); }
+.notice[data-tone="warn"] { --n-c: var(--status-warn); --n-bg: var(--warn-bg); }
+.notice[data-tone="info"] { --n-c: var(--status-info); --n-bg: var(--info-bg); }
+.notice[data-tone="ok"] { --n-c: var(--status-ok); --n-bg: var(--ok-bg); }
+.notice[data-tone="empty"] { --n-c: var(--border); --n-bg: var(--surface); border-style: dashed; }
+.field-hint { font-size: var(--fs-xs); color: var(--muted); }
+.beat .kv dt, .beat .field-hint, .notice .field-hint, .notice .kv dt, .verdict .muted { color: var(--text-body); }
+a.notice__act { display: inline-flex; align-items: center; text-decoration: none; }
+.field-error { font-size: var(--fs-xs); color: var(--danger-text); font-weight: var(--w-semi); }
+
+.verdict[data-verdict] { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-0h) var(--s-3); align-items: center; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); border: 1px solid var(--v-c, var(--border)); background: var(--v-bg, var(--surface)); min-width: 0; overflow-wrap: anywhere; }
+.verdict__mark { grid-row: span 2; width: 36px; height: 36px; color: var(--v-c); }
+.verdict__word { font: var(--w-bold) var(--fs-xl)/1.1 var(--font-primary); color: var(--v-c, var(--text)); }
+.verdict__why { color: var(--text-body); font-size: var(--fs-sm); }
+.verdict[data-verdict="allow"] { --v-c: var(--status-ok); --v-bg: var(--ok-bg); }
+.verdict[data-verdict="deny"] { --v-c: var(--status-deny); --v-bg: var(--deny-bg); }
+.verdict[data-verdict="wait"] { --v-c: var(--status-warn); --v-bg: var(--warn-bg); }
+.verdict[data-verdict="none"] { --v-c: var(--text); --v-bg: var(--surface); }
+.now { display: flex; gap: var(--s-2); align-items: baseline; flex-wrap: wrap; padding: var(--s-2) var(--s-3); border: 1px solid var(--hairline); border-radius: var(--r-sm); background: var(--surface); font-size: var(--fs-sm); }
+.now b { font-weight: var(--w-bold); color: var(--text); }
+.now .chip { flex: none; }
+
+.card { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-lg); padding: var(--s-4); display: grid; gap: var(--s-3); align-content: start; min-width: 0; overflow-wrap: anywhere; }
+.card__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.card-grid { display: grid; gap: var(--s-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.kv { display: grid; gap: var(--s-1h) var(--s-4); margin: 0; font-size: var(--fs-sm); }
+.kv dt { color: var(--muted); font-weight: var(--w-semi); }
+.kv dd { margin: 0; color: var(--text); overflow-wrap: anywhere; min-width: 0; }
+.well { background: var(--surface-2); border-radius: var(--r-md); padding: var(--s-3) 0; overflow-x: auto; }
+.code { font: var(--w-regular) var(--fs-sm)/1.65 var(--font-mono); color: var(--text); }
+.code .ln { display: block; padding: 0 var(--s-4); white-space: pre; border-left: 1px solid transparent; }
+.code .ln.hl { background: color-mix(in srgb, var(--hl-c, var(--status-info)) 16%, var(--surface-2)); border-left-color: var(--hl-c, var(--status-info)); font-weight: var(--w-semi); }
+.code .ln.hl .k { color: var(--text-body); }
+.code .ln.hl[data-tone="deny"] { --hl-c: var(--status-deny); }
+.code .ln.hl[data-tone="ok"] { --hl-c: var(--status-ok); }
+.code .ln.hl[data-tone="wait"] { --hl-c: var(--status-warn); }
+.code .k { color: var(--muted); }
+.step-num { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; flex: none; border-radius: var(--r-pill); background: var(--box-dark); color: var(--on-box); font: var(--w-bold) var(--fs-xs)/1 var(--font-primary); }
+
+.field { display: grid; gap: var(--s-1h); }
+.field label { font-weight: var(--w-semi); font-size: var(--fs-sm); color: var(--text); }
+input[aria-invalid="true"] { border-color: var(--danger-text); }
+
+/* Shared canvas states also belong in the sheet: an agent Flow and a diagram walkthrough
+   use the same four words and ring shapes, without opacity-dimming idle labels. */
+.fnode[data-state="active"] { box-shadow: 0 0 0 2px var(--flow-canvas), 0 0 0 5px var(--status-info); }
+.fnode[data-state="ok"] { box-shadow: 0 0 0 2px var(--flow-canvas), 0 0 0 5px var(--status-ok); }
+.fnode[data-state="deny"] { box-shadow: 0 0 0 2px var(--flow-canvas), 0 0 0 5px var(--status-deny); }
+.fnode[data-state="wait"] { box-shadow: 0 0 0 2px var(--flow-canvas), 0 0 0 5px var(--status-warn); }
+.fnode[data-state="idle"] { background: color-mix(in srgb, var(--box-dark) 70%, var(--flow-canvas)); box-shadow: 0 0 0 1px var(--node-rest), 0 0 0 2px var(--flow-canvas), 0 0 0 4px transparent; outline: 1.5px dashed color-mix(in srgb, var(--muted) 70%, transparent); outline-offset: 3px; }
+
+/* The beat is the one chat-docked approval surface, not a modal or a side-striped card. */
+.beat { border: 1px solid var(--status-warn); background: var(--warn-bg); border-radius: var(--r-md); padding: var(--s-3) var(--s-4); display: grid; gap: var(--s-3); min-width: 0; overflow-wrap: anywhere; }
+.beat__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.beat__actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.composer { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.composer input { flex: 1 1 12rem; min-width: 0; }
+
+@media (max-width: 599px) {
+  .kv { grid-template-columns: 1fr; }
+  .kv dd { margin-bottom: var(--s-2); }
+  .notice[data-tone] { grid-template-columns: 24px minmax(0, 1fr); }
+  .notice__act { grid-column: 2; grid-row: auto; justify-self: start; }
 }
 
 /* ===== [hidden] always wins (final UI standard §2.4): the LAST rule in the sheet,

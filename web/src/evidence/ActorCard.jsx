@@ -1,5 +1,5 @@
 import FloatingDialog from "../floating-dialog/FloatingDialog";
-import { actorOf, laneVar, touches, txt } from "./lanes";
+import { actorOf, laneVar, ranReal, touches, txt } from "./lanes";
 
 // What one actor is, which steps it takes part in (each opens that step), and what it sees. Opened from an actor
 // tile or a lifeline box in the sequence view. A FloatingDialog (owner 2026-11-09): drag it by the title bar, resize
@@ -7,7 +7,7 @@ import { actorOf, laneVar, touches, txt } from "./lanes";
 // open and goes back to whatever opened it (tile or lifeline box) on close.
 export default function ActorCard({ actorId, hops = [], onSelect, onClose }) {
   if (!actorId) return null;
-  const a = actorOf(actorId);
+  const a = actorOf(actorId, ranReal(hops, actorId));
   const mine = hops.filter((h) => touches(h, actorId));
   const received = mine.filter((h) => h.to === actorId && h.from !== actorId);
   const right = typeof window !== "undefined" ? Math.max(8, window.innerWidth - 336) : null;

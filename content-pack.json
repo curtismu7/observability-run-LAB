@@ -1,11 +1,11 @@
 {
   "schema": "demo-content-pack/1",
   "id": "observability-run",
-  "title": "Larkspur Air observability run lab",
+  "title": "Ping Air observability run lab",
   "version": "0.1.0",
   "demo": {
     "id": "observability-run",
-    "name": "Larkspur Air observability run lab",
+    "name": "Ping Air observability run lab",
     "catalog": "D128",
     "baseUrl": "http://localhost:7848",
     "doctor": "/api/health",
@@ -68,9 +68,9 @@
   ],
   "sources": [
     {
-      "id": "larkspur-air",
-      "title": "Larkspur Air (lab-invented airline persona)",
-      "url": "https://larkspur-air.example.invalid",
+      "id": "ping-air",
+      "title": "Ping Air (lab-invented airline persona)",
+      "url": "https://ping-air.example.invalid",
       "kind": "website",
       "use": "The fictional airline whose agent the lab runs. Invented for this lab; no real airline or tenant.",
       "status": "not-read",
@@ -94,7 +94,7 @@
     {
       "id": "observability-run",
       "label": "Run an agent, see the logs",
-      "description": "Send a traveller request (a chip or free text) and the evidence pane shows what each layer logged: agent, gateway, authorize, resource, each with its decision and the raw line, all labelled simulated in Mock.",
+      "description": "Fill a traveller request from a preset or free text, review or edit it, then Send; the evidence pane shows what each layer logged: agent, gateway, authorize, resource, each with its decision and the raw line, all labelled simulated in Mock.",
       "group": "try-it",
       "terms": [
         "agent-run",

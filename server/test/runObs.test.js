@@ -699,6 +699,14 @@ test('a name in the caller\'s listing is not sent: the run holds the listing and
     const r = await rcall(app, 'flights__list_trips');
     assert.equal(r.status, 409);
     assert.equal(r.json.error, 'listed_tool');
+    assert.equal(r.json.listTrace.request.body.method, 'tools/list');
+    assert.equal(r.json.hops, undefined, 'the listing evidence cannot be mistaken for the unsent call');
+    assert.equal(r.json.listHops.length, 4);
+    assert.deepEqual(r.json.listHops.map((hop) => [hop.from, hop.to]), [['browser', 'agent'], ['agent', 'gateway'], ['gateway', 'gateway'], ['agent', 'browser']]);
+    assert.ok(r.json.listHops.every((hop) => hop.verdict !== 'deny' && hop.decision?.outcome !== 'DENY'), 'stopping a listed call is not a policy refusal');
+    assert.equal(r.json.stoppedCall.outcome, 'ERROR');
+    assert.match(r.json.stoppedCall.message, /was not sent/);
+    assert.equal(r.json.listHops.find((hop) => hop.kind === 'agent-reply')?.note, '2 tool(s) listed');
     const body = (await record(app, r.json.run.id)).json;
     assert.deepEqual(shape(body.record), [['gateway', 'allowed']]);
     assert.equal(body.partial, true);

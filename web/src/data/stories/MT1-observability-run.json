@@ -8,7 +8,7 @@
     "main": "Observability run",
     "alt": "The evidence pane"
   },
-  "goal": "{{ada}} wants an agent to act for a Larkspur Air traveller, and {{sam}} wants to see what every layer logged for that one run: agent, gateway, authorize, resource.",
+  "goal": "{{ada}} wants an agent to act for a Ping Air traveller, and {{sam}} wants to see what every layer logged for that one run: agent, gateway, authorize, resource.",
   "obstacle": "When an agent acts across several systems, its actions are spread over many logs. If the run's trail is not shown in one place, nobody can say afterwards what each layer decided, or why. (A lab-invented simulation, shown as simulated.)",
   "control": "The observability run page simulates one agent run and shows the run-observability panel: one row per layer, each with its time, its decision and an origin tag. In Mock every row is computed by this app's simulation and labelled simulated. Nothing here is measured against a real tenant.",
   "say": "One run, one pane: what the agent asked, what the gateway forwarded, what authorize decided and what the resource answered.",
@@ -26,8 +26,8 @@
     },
     {
       "n": 2,
-      "title": "Send a traveller request",
-      "tell": "Pick a chip — “what is the status of my flight to Toronto” — or type what a traveller would say. The left column is the agent; the run starts at once, and Elena Novak's simulated sign-in is the first row: the person the agent acts for.",
+      "title": "Fill a traveller request, then Send",
+      "tell": "In Preset prompts, choose “what is the status of my flight to Toronto”, review or edit it in Chat, and press Send. The left column is the agent; Elena Novak's simulated sign-in is the first row: the person the agent acts for.",
       "say": "The traveller asks in plain words; the agent acts for Elena.",
       "why": "The run starts with a person's request, and the pane is for that one run, not a tail of the log.",
       "alt": {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { fill, fillAll, tokensIn } from "../fill";
-import { DEFAULT_VERTICAL, STORIES, VERTICALS, storyById, verticalById } from "../stories";
-import { validateStory, validateVertical } from "../storySchema";
+import { fill, fillAll, tokensIn } from "./fill";
+import { DEFAULT_VERTICAL, STORIES, VERTICALS, storyById, verticalById } from "./stories";
+import { validateStory, validateVertical } from "./storySchema";
 
 const good = () => JSON.parse(JSON.stringify(STORIES[0]));
 

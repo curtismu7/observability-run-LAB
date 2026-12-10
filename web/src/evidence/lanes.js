@@ -26,15 +26,32 @@ export const ACTORS = {
   database: { label: "Database", initials: "DB", lane: "database", role: "The back end's own data store. Only the API talks to it.", sees: "the API's queries", never: "any token" },
 };
 
-export function actorOf(id) {
+// What an actor is called when the step it takes part in really ran: the table above describes the Mock actors, and a Real run must not read as mock.
+const REAL = {
+  idp: { label: "Identity provider", role: "The identity provider. It signs the customer in and issues and exchanges tokens." },
+  llm: { role: "The agent's model. Each step shows what was sent to it and whether it was answered.", sees: "what the step's request shows" },
+};
+// A step reads as real when it really ran, or when it is a skipped ("not-run") step of a run that did: a Real run never reads as mock.
+export const readsReal = (hop, hops) => hop.source === "real" || (hop.source === "not-run" && (hops || []).some((h) => h.source === "real"));
+export const ranReal = (hops, id) => (hops || []).some((h) => (h.from === id || h.to === id) && readsReal(h, hops));
+
+export function actorOf(id, real = false) {
   const a = Object.hasOwn(ACTORS, id) ? ACTORS[id] : null;
-  if (a) return { id, ...a };
+  if (a) return { id, ...a, ...(real && Object.hasOwn(REAL, id) ? REAL[id] : null) };
   const label = String(id || "?");
   return { id: label, label, initials: label.replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase() || "?", lane: "neutral", role: "An actor this lab does not describe.", sees: "not described", never: "not described" };
 }
 
 // CSS custom property for an actor's lane colour (one named block in evidence.css).
 export const laneVar = (id) => `var(--lane-${actorOf(id).lane})`;
+// A lane colour drawn as a line in Sequence (criterion 26): evidence.css mixes the pale lanes toward --text in the light theme so the stroke
+// keeps 3:1 on the background; any other lane (and the dark theme) uses the lane colour itself.
+export const laneStroke = (id) => `var(--sq-stroke-${actorOf(id).lane}, var(--lane-${actorOf(id).lane}))`;
+// The colour a step is drawn in on every view (owner, 2026-12-06: "Fix both now"): its SENDER's lane stroke, except that a refusal is
+// --status-deny and a hold or needs-approval --status-warn (red only for primary actions and refusals). The views also dash those two.
+export const stepStroke = (hop) => (["deny", "error"].includes(hop?.verdict) ? "var(--status-deny)" : ["held", "obligation"].includes(hop?.verdict) ? "var(--status-warn)" : laneStroke(hop?.from));
+// The lane name an actor is drawn in, for a data-lane attribute (the light theme draws the agent's outlines darker and thicker).
+export const laneOf = (id) => actorOf(id).lane;
 
 // The cast in order of first appearance, so columns never move while a run is revealed.
 export function actorsIn(hops) {
@@ -62,6 +79,17 @@ export const STAGE_STATE = { pass: "ok", fail: "bad", skip: "info" };
 // The screens show what the server sent. Redaction is the server's job (shared hop-detail): Mock keeps MOCK tokens raw for
 // teaching (rule 4), Real redacts, secrets are always write-only. Control characters become visible escapes (safeText).
 export const txt = (v) => visible(v == null ? "" : typeof v === "string" ? v : JSON.stringify(v));
+
+// "Remembered per lab" (criterion 26): every lab behind the lab-proxy shares one origin, so a preference's key carries the lab's id: the labId
+// the lab passes (AgentRunLayout's), else the first segment of the page path, else "root" for a lab served at "/".
+// The same id form as agent-run's labIdOf ("/poppy-demo/"), so a lab gets one key whether or not it passes its labId.
+export const labIdFor = (labId) => {
+  if (labId) return labId;
+  if (typeof window === "undefined") return "page";
+  const first = window.location.pathname.split("/").filter(Boolean)[0];
+  return first ? `/${first}/` : "/";
+};
+export const labPrefKey = (name, labId) => `${name}:${labIdFor(labId)}`;
 
 // Preferences outlive a reload; storage can be missing or throw (private mode), so every access is guarded.
 export function readPref(key, ok, fallback) {

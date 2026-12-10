@@ -1,6 +1,6 @@
-# Talk track: Larkspur Air observability run lab
+# Talk track: Ping Air observability run lab
 
-Each `##` heading is one presenter step. A Demo-tier lab: run an agent for a Larkspur Air traveller and see what each layer logged for that one run. Everything here is simulated in this process in Mock; Real asks the gateway named in the lab's own settings. Say that first, and point at the banner that says it on every page.
+Each `##` heading is one presenter step. A Demo-tier lab: run an agent for a Ping Air traveller and see what each layer logged for that one run. Everything here is simulated in this process in Mock; Real asks the gateway named in the lab's own settings. Say that first, and point at the banner that says it on every page.
 
 ## The pitch in one line
 
@@ -10,9 +10,9 @@ When an agent acts for a customer, its one request crosses agent, gateway, autho
 
 Open the run page. The banner says what is simulated, and the mode (Mock or Real). The evidence pane tags every row logged, simulated or not logged; an INFO row is never shown as a pass.
 
-## Send a traveller request
+## Fill a traveller request, then Send
 
-Pick a chip — "what is the status of my flight to Toronto" — or type your own and press Send. The left column is the agent; the right pane fills with the run.
+In Preset prompts, pick "what is the status of my flight to Toronto", review or edit it in Chat, and press Send. Typing your own request also requires Send. The left column is the agent; the right pane fills with the run.
 
 ## Read the logs
 

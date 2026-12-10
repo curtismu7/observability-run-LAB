@@ -7,7 +7,7 @@ import { get } from "../lib/api.js";
 
 // Where this lab's run leaves logs and where they can stream (the README says the same).
 export const LOG_STREAMS = [
-  { product: "Larkspur Air observability run LAB (this lab's container)", lives: "its stdout. Each row of a run is one line: the time, a step, the layer, the caller's name, a result and a run id. A line never holds an agent key, a tool name or a gateway address. Mock writes the steps its simulation computed; Real writes one line per reply received from your gateway", streams: "nowhere today: the family log collector's source list does not name this container, so it would need an entry first. The SIEM time would then be Docker's wall-clock time for the line, not the time in the line" },
+  { product: "Ping Air observability run LAB (this lab's container)", lives: "its stdout. Each row of a run is one line: the time, a step, the layer, the caller's name, a result and a run id. A line never holds an agent key, a tool name or a gateway address. Mock writes the steps its simulation computed; Real writes one line per reply received from your gateway", streams: "nowhere today: the family log collector's source list does not name this container, so it would need an entry first. The SIEM time would then be Docker's wall-clock time for the line, not the time in the line" },
   { product: "Privilege agent gateway (Real)", lives: "its own log (a log volume for a local gateway; the SIEM index for the hosted one)", streams: "the Privilege SIEM export. This lab does not read it, so a Real record holds only what the lab received" },
 ];
 

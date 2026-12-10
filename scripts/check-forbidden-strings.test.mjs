@@ -11,7 +11,7 @@ function repo(files, { list } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'idjag-gate-'));
   fs.mkdirSync(path.join(root, 'scripts'));
   fs.writeFileSync(path.join(root, 'scripts', 'forbidden-allowlist.json'), JSON.stringify(ALLOW));
-  for (const [f, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), text); }
+  for (const [f, text] of Object.entries(files)) { if (text === null) continue; fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), text); }
   const env = {};
   if (list !== undefined) { env.FORBIDDEN_STRINGS_FILE = path.join(root, '..', `${path.basename(root)}.list`); fs.writeFileSync(env.FORBIDDEN_STRINGS_FILE, list); }
   const out = []; const err = [];
@@ -64,4 +64,12 @@ test('private hostnames fail unless allowlisted', () => {
 test('binary files are skipped', () => {
   const t = repo({ 'x.bin': 'abc\0 acme-pf.ping-devops.com' });
   assert.equal(t.run(), 0);
+});
+
+test('a removed tracked kit document is not read; every present file is still checked', () => {
+  const clean = repo({ 'a.js': 'hello\n', 'removed.md': null });
+  assert.equal(clean.run(), 0);
+  const dirty = repo({ 'bad.js': 'acme-pf.ping-devops.com\n', 'removed.md': null });
+  assert.equal(dirty.run(), 1);
+  assert.match(dirty.err[0], /^bad\.js:/);
 });

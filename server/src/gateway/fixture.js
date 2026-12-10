@@ -1,5 +1,5 @@
 // The default simulated gateway, airline-themed. Everything here is made up for the lab: callers, member servers, tools and
-// policies. No host, tenant, customer, person or airline is real (Larkspur Air is the lab's own invention). One tool
+// policies. No host, tenant, customer, person or airline is real (Ping Air is the lab's own invention). One tool
 // description carries a planted hidden instruction on purpose, so a scan has something to find in the listing of a caller
 // who is allowed to see it.
 export const SCHEMA = 'gateway-claim/1';

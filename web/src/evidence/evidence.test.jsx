@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -130,6 +132,80 @@ describe("sequence view", () => {
     expect(screen.getByTestId("sequence-view").getAttribute("data-font")).toBe("medium");
   });
 
+  test("Fit spreads two lanes across the measured panel, not a capped island on its left", () => {
+    let resized;
+    const original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(callback) { resized = callback; }
+      observe(element) {
+        Object.defineProperty(element, "clientWidth", { configurable: true, value: 900 });
+        resized();
+      }
+      disconnect() {}
+    };
+    try {
+      const hops = [{ n: 1, from: "browser", to: "bff", title: "This deliberately longer hop label needs its full measured width", verdict: "ok" }];
+      render(<SequenceView hops={hops} selected={null} onSelect={() => {}} />);
+      document.querySelector(".sq-al").getComputedTextLength = () => 300;
+      Object.defineProperty(document.querySelector(".sq-scroll"), "clientWidth", { configurable: true, value: 901 });
+      act(() => resized()); // measure on the next layout, then fit back to the actual panel width
+      Object.defineProperty(document.querySelector(".sq-scroll"), "clientWidth", { configurable: true, value: 900 });
+      act(() => resized());
+      const svg = screen.getByTestId("sequence-svg");
+      expect(svg.getAttribute("viewBox").split(" ")[2]).toBe("900");
+      const lanes = [...svg.querySelectorAll(".sq-lane")].map((lane) => Number(lane.querySelector(".sq-life").getAttribute("x1")));
+      expect(lanes[0] + lanes[1]).toBe(900); // the two measured outer margins are equal
+      expect(lanes[1] - lanes[0]).toBeGreaterThan(220); // the space beside the labels is distributed between the lanes
+      Object.defineProperty(document.querySelector(".sq-scroll"), "clientWidth", { configurable: true, value: 240 });
+      act(() => resized());
+      expect(Number(svg.getAttribute("viewBox").split(" ")[2])).toBeGreaterThan(240);
+      expect(svg.style.minWidth).not.toBe("240px"); // readable lanes and horizontal scrolling on a narrow screen
+    } finally { globalThis.ResizeObserver = original; }
+  });
+
+  test("Fit reserves the measured label length for each adjacent pair, in both arrow directions", () => {
+    let resized;
+    const original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(callback) { resized = callback; }
+      observe(element) {
+        Object.defineProperty(element, "clientWidth", { configurable: true, value: 500 });
+        resized();
+      }
+      disconnect() {}
+    };
+    try {
+      const title = "A deliberately long request label that must not overlap the neighbouring actor box";
+      for (const [from, to] of [["browser", "bff"], ["bff", "browser"]]) {
+        const { unmount } = render(<SequenceView hops={[{ n: 1, from, to, title, verdict: "ok" }]} castHops={[{ from: "browser", to: "bff", title: "Lane order" }]} selected={null} onSelect={() => {}} />);
+        const textLength = 300;
+        const measuredWidth = textLength + 20; // .sq-al has 10 units of horizontal padding on each side
+        document.querySelector(".sq-al").getComputedTextLength = () => textLength;
+        Object.defineProperty(document.querySelector(".sq-scroll"), "clientWidth", { configurable: true, value: 501 });
+        act(() => resized());
+        Object.defineProperty(document.querySelector(".sq-scroll"), "clientWidth", { configurable: true, value: 500 });
+        act(() => resized());
+        expect(Number(document.querySelector(".sq-albox").getAttribute("width"))).toBe(measuredWidth);
+        const [x1, x2] = [...document.querySelectorAll(".sq-lane")].map((lane) => Number(lane.querySelector(".sq-life").getAttribute("x1")));
+        const [leftBox, rightBox] = [...document.querySelectorAll(".sq-lane")].map((lane) => ({
+          x: Number(lane.querySelector(".sq-lbox").getAttribute("x")),
+          width: Number(lane.querySelector(".sq-lbox").getAttribute("width")),
+        }));
+        const labelBox = { x: Number(document.querySelector(".sq-albox").getAttribute("x")), width: Number(document.querySelector(".sq-albox").getAttribute("width")) };
+        // The centred label clears whichever adjacent actor box lies on each side, independent of arrow direction.
+        expect(labelBox.x).toBeGreaterThanOrEqual(leftBox.x + leftBox.width + 12);
+        expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(rightBox.x - 12);
+        expect(x2 - x1).toBeGreaterThan(220);
+        expect(Number(screen.getByTestId("sequence-svg").getAttribute("viewBox").split(" ")[2])).toBeGreaterThan(500); // readable and scrollable when the labels need more room
+        fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+        expect(screen.getByTestId("seq-zoom").textContent).toBe("110%");
+        fireEvent.click(screen.getByRole("button", { name: "Fit", exact: true }));
+        expect(screen.getByTestId("sequence-svg").getAttribute("data-zoom")).toBe("fit");
+        unmount();
+      }
+    } finally { globalThis.ResizeObserver = original; }
+  });
+
   test("the drawing opens fitted to the width (every lane in view); − / + override it and Fit returns to it", () => {
     render(<SequenceView hops={UC1_RUN} selected={null} onSelect={() => {}} />);
     const svg = screen.getByTestId("sequence-svg");
@@ -152,11 +228,16 @@ describe("sequence view", () => {
 });
 
 describe("movie reel", () => {
-  test("one frame per hop with number, lane, title, the one fact and a status word; clicking a frame opens its detail", () => {
+  test("a player: the stage shows the step (number, verdict, title, route, narrative); one filmstrip frame per hop; a click opens its detail", () => {
     render(<Harness hops={UC1_RUN} view="reel" />);
+    const f1 = screen.getByTestId("frame-1");
+    expect(f1.textContent).toContain("Sign-in");
+    expect(f1).toHaveAttribute("aria-label", "Step 1, Sign-in, done");
+    expect(screen.getByTestId("reel-stage")).toHaveTextContent(UC1_RUN[0].narrative);
     const f4 = screen.getByTestId("frame-4");
-    expect(f4.textContent).toBe("4Mock IdPExchangescope narrowed 4 → 1done");
+    expect(f4.textContent).toBe("4doneExchangeBFF → Mock IdP");
     fireEvent.click(f4);
+    expect(screen.getByTestId("reel-stage")).toHaveTextContent(UC1_RUN[3].narrative);
     expect(f4.getAttribute("aria-current")).toBe("step");
     expect(detail().getAttribute("aria-label")).toBe("Step 4 detail");
     const diff = screen.getByTestId("claim-diff");
@@ -165,7 +246,18 @@ describe("movie reel", () => {
     expect(diff.textContent).not.toMatch(/\biat\b|\bexp\b/);
   });
 
-  test("arrow keys move between frames; Compact hides the fact", () => {
+  test("a frame's request line sits under its card, not beside it (beside, it squeezed the card)", () => {
+    // Read from disk: vitest turns CSS imports into empty strings. Every lab vendors this folder at web/src/evidence/ and runs tests from web/.
+    // vitest runs from web/ in most labs and from the repo root in others (agent-session-guard): try both.
+    const cssPath = [path.join(process.cwd(), "src", "evidence", "evidence.css"), path.join(process.cwd(), "web", "src", "evidence", "evidence.css")].find((p) => fs.existsSync(p));
+    const css = fs.readFileSync(cssPath, "utf8");
+    const item = css.match(/\.rl li\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(item).toMatch(/display:\s*grid/);
+    expect(item).toMatch(/grid-template-rows:\s*subgrid/); // cards in one row share a height
+    expect(item).toMatch(/grid-row:\s*span 2/); // card row, then its request line under it
+  });
+
+  test("arrow keys move between frames", () => {
     render(<Harness hops={UC1_RUN} view="reel" start={1} />);
     screen.getByTestId("frame-1").focus();
     fireEvent.keyDown(screen.getByTestId("frame-1"), { key: "ArrowRight" });
@@ -173,19 +265,18 @@ describe("movie reel", () => {
     expect(document.activeElement).toBe(screen.getByTestId("frame-2"));
     fireEvent.keyDown(screen.getByTestId("frame-2"), { key: "ArrowLeft" });
     expect(detail().getAttribute("aria-label")).toBe("Step 1 detail");
-    fireEvent.click(screen.getByRole("button", { name: "Compact" }));
-    expect(screen.getByTestId("frame-4").textContent).not.toContain("scope narrowed");
   });
 
-  test("Run walks the frames at the chosen speed and stops on the last one; then it offers Replay", () => {
+  test("Play walks the frames at the chosen speed and stops on the last one; then it offers Replay", () => {
     vi.useFakeTimers();
     render(<Harness hops={UC1_RUN} view="reel" />);
-    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    fireEvent.change(screen.getByLabelText(/Speed/), { target: { value: "1200" } });
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
     expect(detail().getAttribute("aria-label")).toBe("Step 1 detail");
-    act(() => { vi.advanceTimersByTime(400); });
+    act(() => { vi.advanceTimersByTime(1200); });
     expect(detail().getAttribute("aria-label")).toBe("Step 2 detail");
     // one tick per act(), so React renders between ticks the way a browser does
-    for (let i = 0; i < 10; i += 1) act(() => { vi.advanceTimersByTime(400); });
+    for (let i = 0; i < 10; i += 1) act(() => { vi.advanceTimersByTime(1200); });
     expect(detail().getAttribute("aria-label")).toBe("Step 8 detail");
     expect(screen.getByRole("button", { name: "Replay" })).toBeTruthy();
   });
@@ -278,7 +369,9 @@ describe("step detail", () => {
     fireEvent.click(btn);
     expect(btn.getAttribute("aria-pressed")).toBe("false");
     expect(screen.queryByTestId("rfc-column")).toBeNull();
-    expect(window.localStorage.getItem("cal.ev.rfcInfo")).toBe("0");
+    // remembered per lab (criterion 26): the key carries the lab's id, here the page path's first segment ("/" at the origin root)
+    expect(window.localStorage.getItem(`cal.ev.rfcInfo:${window.location.pathname.split("/").filter(Boolean)[0] ? `/${window.location.pathname.split("/").filter(Boolean)[0]}/` : "/"}`)).toBe("0");
+    expect(window.localStorage.getItem("cal.ev.rfcInfo")).toBeNull();
     unmount();
     render(<StepDetailPanel hops={UC1_RUN} selected={4} onSelect={() => {}} />);
     expect(screen.getByTestId("rfc-toggle").getAttribute("aria-pressed")).toBe("false");
@@ -495,5 +588,129 @@ describe("SequenceView castHops and actorStrip (the agent-run page)", () => {
     expect(document.querySelectorAll(".sq-actor").length).toBe(0);
     fireEvent.click(screen.getAllByRole("button", { name: /actor details/ })[0]);
     expect(document.querySelector(".ev-actorcard-dialog, [data-testid=actor-card]")).not.toBeNull();
+  });
+});
+
+describe("actor labels follow the hop's source", () => {
+  const hop = (source) => ({ n: 1, kind: "sign-in", from: "browser", to: "idp", title: "Sign-in", verdict: "ok", source });
+  test("a real hop never reads as mock; a mock hop still does", () => {
+    render(<MovieReel hops={[hop("real")]} />);
+    expect(screen.getByRole("button", { name: /Step 1/ }).textContent).toMatch(/Identity provider/);
+    expect(document.body.textContent).not.toMatch(/mock/i);
+    cleanup();
+    render(<MovieReel hops={[hop("mock")]} />);
+    expect(screen.getByRole("button", { name: /Step 1/ }).textContent).toMatch(/Mock IdP/);
+    for (const id of ["idp", "llm"]) { expect(actorOf(id, true).role).not.toMatch(/mock/i); expect(actorOf(id).role).toMatch(/mock/i); }
+  });
+  test("the sequence view, its actor card and the step detail follow the source too", () => {
+    render(<SequenceView hops={[hop("real")]} selected={null} onSelect={() => {}} />);
+    expect(document.body.textContent).toMatch(/Identity provider/);
+    expect(document.body.textContent).not.toMatch(/mock/i);
+    cleanup();
+    render(<ActorCard actorId="idp" hops={[hop("real")]} onSelect={() => {}} onClose={() => {}} />);
+    expect(document.body.textContent).not.toMatch(/mock|consent/i);
+    cleanup();
+    render(<StepDetailPanel hops={[hop("real")]} selected={1} onSelect={() => {}} onClose={() => {}} />);
+    expect(document.body.textContent).not.toMatch(/mock/i);
+  });
+  test("a real run's lanes are named from the whole cast, before any step is revealed", () => {
+    render(<SequenceView hops={[]} castHops={[hop("real")]} selected={null} onSelect={() => {}} />);
+    expect(document.body.textContent).toMatch(/Identity provider/);
+    expect(document.body.textContent).not.toMatch(/mock/i);
+  });
+  test("the real model text claims nothing a step may not show", () => {
+    const m = actorOf("llm", true);
+    expect(`${m.role} ${m.sees}`).not.toMatch(/gateway|propose|tools it may call/i);
+  });
+});
+
+// Owner, 2026-12-06 ("fix the label overflow"). The step label box was sized at 7 px a character, too narrow for its
+// 16 px semi-bold text, so long titles ran past the outline. The box now takes the drawn text's measured length plus padding.
+describe("SequenceView label boxes fit their text", () => {
+  const MEASURED = 400;
+  let had;
+  beforeEach(() => { had = SVGElement.prototype.getComputedTextLength; SVGElement.prototype.getComputedTextLength = function () { return this.classList.contains("sq-al") ? MEASURED : 0; }; });
+  afterEach(() => { if (had) SVGElement.prototype.getComputedTextLength = had; else delete SVGElement.prototype.getComputedTextLength; });
+  test("each label box is the measured text width plus padding", () => {
+    render(<SequenceView hops={UC1_RUN} selected={null} onSelect={() => {}} />);
+    const boxes = screen.getByTestId("sequence-svg").querySelectorAll(".sq-albox");
+    expect(boxes.length).toBeGreaterThan(0);
+    for (const b of boxes) expect(Number(b.getAttribute("width"))).toBeGreaterThanOrEqual(MEASURED + 12);
+  });
+});
+
+// Owner answer (e), 2026-12-06: Sequence's request line under each arrow shows the path only, a query as "?…"; the full call stays in the
+// arrow's <title> and in the step detail.
+describe("sequence request line: path only", () => {
+  const Q = { n: 1, kind: "sign-in", from: "browser", to: "idp", title: "Sign in", verdict: "ok",
+    request: { method: "GET", url: "https://idp.example/as/authorize?client_id=demo-app&scope=openid" }, response: { status: 302 } };
+  const P = { n: 2, kind: "api-call", from: "agent", to: "api", title: "Read balance", verdict: "ok", request: { method: "GET", url: "https://api.example/accounts/7" }, response: { status: 200 } };
+  const T = { n: 3, kind: "prompt", from: "browser", to: "agent", title: "Ask", verdict: "ok", request: { text: "Is my balance ok?" } };
+  test("a query becomes ?… on the line, and the title keeps the whole call", () => {
+    const { container } = render(<SequenceView hops={[Q, P, T]} selected={null} onSelect={() => {}} />);
+    const line = screen.getByTestId("sequence-call-1").querySelector(".ev-call__request").textContent;
+    expect(line).toBe("GET /as/authorize?…");
+    const titles = [...container.querySelectorAll("title")].map((t) => t.textContent);
+    expect(titles.some((t) => t.includes("client_id=demo-app"))).toBe(true);
+    expect(screen.getByTestId("sequence-call-2").querySelector(".ev-call__request").textContent).toBe("GET /accounts/7");
+    expect(screen.getByTestId("sequence-call-3").querySelector(".ev-call__request").textContent).toBe("Is my balance ok?");
+  });
+  test("the step detail still shows the full address", () => {
+    render(<Harness hops={[Q]} start={1} />);
+    expect(detail().textContent).toContain("client_id=demo-app");
+  });
+});
+
+// vitest runs from web/ in most labs and from the repo root in others (agent-session-guard): try both.
+const readEvidenceCss = () => fs.readFileSync([path.join(process.cwd(), "src", "evidence", "evidence.css"), path.join(process.cwd(), "web", "src", "evidence", "evidence.css")].find((p) => fs.existsSync(p)), "utf8");
+
+// Criterion 19 on the reel stage: the query is left out (no "?…"), the path is never cut with an ellipsis, a request recorded as text
+// loses its query too; the full line stays in the title.
+describe("reel request chip: path only, never cut", () => {
+  const Q = { n: 1, kind: "sign-in", from: "browser", to: "idp", title: "Sign in", verdict: "ok",
+    request: { method: "GET", url: "https://idp.example/as/authorize?client_id=demo-app&scope=openid" }, response: { status: 302 } };
+  const T = { n: 2, kind: "api-call", from: "agent", to: "api", title: "Read", verdict: "ok", request: { text: "GET https://api.example/accounts?id=7 HTTP/1.1\nhost: api.example" } };
+  test("a URL's query is left out of the chip and kept in the title", () => {
+    render(<MovieReel hops={[Q]} selected={1} onSelect={() => {}} />);
+    const chip = screen.getByTestId("reel-call-1");
+    expect(chip.querySelector(".rl2-req__p").textContent).toBe("/as/authorize");
+    expect(chip.textContent).not.toContain("?");
+    expect(chip.getAttribute("title")).toContain("client_id=demo-app");
+  });
+  test("a request recorded as text loses its query too", () => {
+    render(<MovieReel hops={[T]} selected={2} onSelect={() => {}} />);
+    expect(screen.getByTestId("reel-call-2").querySelector(".rl2-req__p").textContent).toBe("GET /accounts");
+  });
+  test("the path wraps: no ellipsis, no nowrap", () => {
+    const css = readEvidenceCss();
+    const rule = css.match(/\.rl2-req__p\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).not.toMatch(/ellipsis|nowrap/);
+    expect(rule).toMatch(/overflow-wrap:\s*anywhere/);
+  });
+  test("the current filmstrip card is outlined in its lane stroke (3:1 in the light theme), not the raw lane colour", () => {
+    const css = readEvidenceCss().replace(/\/\*[\s\S]*?\*\//g, "");
+    const cur = [...css.matchAll(/\.rl2-thumb\[aria-current="step"\]\s*\{([^}]*)\}/g)].map((m) => m[1]).join(";");
+    expect(cur).toMatch(/var\(--lane-stroke/);
+    render(<MovieReel hops={[Q]} selected={1} onSelect={() => {}} />);
+    expect(screen.getByTestId("frame-1").style.getPropertyValue("--lane-stroke")).toContain("--sq-stroke-browser"); // the sender's lane (owner, 2026-12-06)
+  });
+});
+
+// Play and Next stop at the hold the run is waiting at, even with the "+N hops not in this run" shown after it.
+describe("reel stops at a visible held hop", () => {
+  const run = [
+    { n: 1, kind: "a", from: "agent", to: "gateway", title: "One", verdict: "ok" },
+    { n: 2, kind: "b", from: "gateway", to: "hitl", title: "Held", verdict: "held" },
+    { n: 3, kind: "c", from: "gateway", to: "mcp", title: "Skipped", verdict: "skip" },
+  ];
+  test("Next is disabled at the hold and Play does not walk onto a Not run frame", () => {
+    const onSelect = vi.fn();
+    render(<MovieReel hops={run} selected={2} onSelect={onSelect} />);
+    fireEvent.click(screen.getByText("+ 1 hops not in this run"));
+    expect(screen.getByLabelText("Next step").disabled).toBe(true);
+    const play = screen.getByText("Play");
+    expect(play.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(play);
+    expect(onSelect).not.toHaveBeenCalledWith(3);
   });
 });

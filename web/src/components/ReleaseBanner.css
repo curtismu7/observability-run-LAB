@@ -1,3 +1,10 @@
 /* The banner on every tab and in presenter mode. */
 .release-banner { margin: 0; padding: 0.5rem 1rem; border-bottom: 1px solid var(--border); border-left: 6px solid var(--hold); background: var(--hold-wash); color: var(--text); font-size: 0.9rem; }
+.release-banner__summary { cursor: pointer; }
+.release-banner__short { display: none; }
 .release-banner__claim { font-weight: 700; }
+@media (max-width: 600px) {
+  .release-banner { padding: 0.35rem 0.75rem; }
+  .release-banner:not([open]) .release-banner__claim { display: none; }
+  .release-banner:not([open]) .release-banner__short { display: inline; font-weight: 600; }
+}
