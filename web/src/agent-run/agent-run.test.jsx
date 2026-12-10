@@ -1496,6 +1496,26 @@ describe("amendment 2: What to type is a drop-down (the prompt picker)", () => {
     expect(run).not.toHaveBeenCalled();
     vi.useRealTimers();
   });
+  test.each([false, true])("a busy transition cancels the ordinary fillInput timer and idle never re-arms it (controlled: %s)", (controlled) => {
+    vi.useFakeTimers();
+    const { picker } = mk({ fillInput: true });
+    const send = vi.fn();
+    function Chat({ running }) {
+      const [value, setValue] = useState("");
+      return <AgentColumn agent={agent} picker={picker} composer={{ kind: "chat", running, onSubmit: send, ...(controlled ? { value, onChange: setValue, onSubmit: () => send(value) } : {}) }} />;
+    }
+    const f = render(<Chat running={false} />);
+    fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "UC1" } });
+    expect(screen.getByTestId("composer-input")).toHaveValue("Check my balance");
+    f.rerender(<Chat running />);
+    act(() => { vi.advanceTimersByTime(300); });
+    f.rerender(<Chat running={false} />);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.getByTestId("composer-input")).toHaveValue("Check my balance");
+    vi.useRealTimers();
+  });
+
   test("a prompt already used reads 'tried'", () => {
     const { picker } = mk();
     render(<AgentColumn agent={agent} picker={picker} turns={[{ id: 1, you: "check  my BALANCE", text: "x" }]} composer={{ kind: "chat", onSubmit() {} }} />);

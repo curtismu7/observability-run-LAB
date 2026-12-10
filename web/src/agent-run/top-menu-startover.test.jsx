@@ -50,6 +50,47 @@ describe("Top Menu Reset → Start over (shared bridge)", () => {
     expect(input).toHaveValue("");
   });
 
+  test.each([
+    ["synchronous", () => false],
+    ["asynchronous", () => Promise.resolve(false)],
+  ])("a failed %s lab reset preserves the draft and does not announce success", async (_kind, reset) => {
+    const f = vi.fn(reset);
+    const { container } = render(<><TopMenu onReset={() => {}} /><AgentColumn {...CFG()} turns={[]} composer={{ kind: "chat", onSubmit: () => {} }} onStartOver={f} /></>);
+    const input = screen.getByTestId("composer-input");
+    fireEvent.change(input, { target: { value: "Keep this unfinished draft" } });
+    fireEvent.click(screen.getByTestId("reset"));
+    expect(f).toHaveBeenCalledOnce();
+    await act(async () => {});
+    expect(input).toHaveValue("Keep this unfinished draft");
+    expect(container.textContent).not.toContain("Started over");
+  });
+
+  test("an asynchronous reset failure cannot clear a draft typed while it was pending", async () => {
+    let finish;
+    const f = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    const { container } = render(<><TopMenu onReset={() => {}} /><AgentColumn {...CFG()} turns={[]} composer={{ kind: "chat", onSubmit: () => {} }} onStartOver={f} /></>);
+    const input = screen.getByTestId("composer-input");
+    fireEvent.change(input, { target: { value: "Original draft" } });
+    fireEvent.click(screen.getByTestId("reset"));
+    fireEvent.change(input, { target: { value: "New work typed while reset is pending" } });
+    await act(async () => { finish(false); });
+    expect(input).toHaveValue("New work typed while reset is pending");
+    expect(container.textContent).not.toContain("Started over");
+  });
+
+  test("an awaited successful reset clears the draft only after the lab succeeds", async () => {
+    let finish;
+    const f = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    const { container } = render(<><TopMenu onReset={() => {}} /><AgentColumn {...CFG()} turns={[]} composer={{ kind: "chat", onSubmit: () => {} }} onStartOver={f} /></>);
+    const input = screen.getByTestId("composer-input");
+    fireEvent.change(input, { target: { value: "Clear when reset succeeds" } });
+    fireEvent.click(screen.getByTestId("reset"));
+    expect(input).toHaveValue("Clear when reset succeeds");
+    await act(async () => { finish(true); });
+    expect(input).toHaveValue("");
+    expect(container.textContent).toContain("Started over");
+  });
+
   test("no Start over button in the agent column; the bridge is a no-loop for unwired labs", () => {
     const onSubmit = vi.fn();
     const { container } = render(<AgentColumn {...CFG()} turns={[{ id: 1, you: "Run the flow", text: "done", steps: [] }]} composer={{ kind: "chat", onSubmit }} />);

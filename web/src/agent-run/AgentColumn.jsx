@@ -1,4 +1,4 @@
-import { cloneElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { cloneElement, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ToolCallLine from "./ToolCallLine";
 import TurnSteps from "./TurnSteps";
@@ -12,6 +12,7 @@ import { norm, tryNext } from "./tryNext";
 import { BUSY, BeatHost } from "./beatHost";
 import { labKey, readJSON, stepsKey, writeJSON } from "./agentPlacement";
 import { useConsumerView } from "./consumerView";
+import { AgentHoldContext } from "./AgentSlot";
 import { clearChat } from "./chatResume";
 
 // The agent column of the standard agent-run page: header, the Now line, starter or chat turns, a footer (chips), and the composer. It is presentational
@@ -133,9 +134,9 @@ const busyOf = (composer, turns) => Boolean((composer && composer.running) || tu
 
 const PICK_SEND_MS = 600; // long enough to see the picked words in the input before they go
 
-function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason = "" }) {
+function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason = "", evidenceHold = null }) {
   const hintId = useId();
-  const busy = busyOf(composer, turns) || beatOpen || Boolean(blockedReason);
+  const busy = busyOf(composer, turns) || beatOpen || Boolean(blockedReason) || Boolean(evidenceHold);
   const [own, setOwn] = useState("");
   const [pos, setPos] = useState(null); // null: a fresh draft; a number: the prompt from history being shown
   const draft = useRef("");
@@ -145,11 +146,13 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
   const shown = composer.value !== undefined ? composer.value : own;
   useEffect(() => {
     if (picked === null) return undefined;
-    if (shown !== picked) { setPicked(null); return undefined; }
+    // Busy and an edited draft both cancel this pick. Recheck busy in the callback too:
+    // no stale picker timer may consume a draft or submit after a later run has started.
+    if (busy || shown !== picked) { setPicked(null); return undefined; }
     // fillOnly is the explicit editable-draft opt-out; ordinary fillInput still uses Send's path and blocks.
-    const timer = setTimeout(() => { setPicked(null); if (!fillOnly.current) form.current?.requestSubmit(); }, PICK_SEND_MS);
+    const timer = setTimeout(() => { setPicked(null); if (!fillOnly.current && !busy) form.current?.requestSubmit(); }, PICK_SEND_MS);
     return () => clearTimeout(timer);
-  }, [picked, shown]);
+  }, [picked, shown, busy]);
   useEffect(() => {
     if (!composer.pickerRef) return undefined;
     composer.pickerRef.current = {
@@ -163,7 +166,7 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
   const inputId = composer.inputId || "composer-input"; // two agent columns on one page pass different ids
   if (composer.kind === "run") {
     const off = Boolean(busy || composer.disabled);
-    const why = blockedReason || (beatOpen ? "Respond to the approval request first." : busy ? "A run is in progress." : composer.disabledReason || "Not available right now.");
+    const why = busyOf(composer, turns) ? "A run is in progress." : evidenceHold || blockedReason || (beatOpen ? "Respond to the approval request first." : busy ? "A run is in progress." : composer.disabledReason || "Not available right now.");
     return (
       <>
         <button type="button" className="primary agentcol__run" aria-disabled={off ? "true" : undefined} aria-describedby={off ? hintId : undefined}
@@ -179,7 +182,7 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
   const setText = (v) => (controlled ? composer.onChange(v) : setOwn(v));
   const empty = !String(text).trim();
   const blocked = busy || empty;
-  const why = blockedReason || (beatOpen ? "Respond to the approval request first." : busy ? "The agent is working. Wait for its answer." : empty ? "Type a message to send." : "");
+  const why = busyOf(composer, turns) ? "The agent is working. Wait for its answer." : evidenceHold || blockedReason || (beatOpen ? "Respond to the approval request first." : busy ? "The agent is working. Wait for its answer." : empty ? "Type a message to send." : "");
   const history = historyOf(composer, turns);
   const submit = (e) => {
     e.preventDefault();
@@ -333,6 +336,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
   const foldContext = useAgentFold();
   // Criterion 29: inside ConsumerViews the column is the consumer assistant on the site and the full page (no Now line, no tags, the consumer greeting).
   const cv = useConsumerView();
+  const evidenceHold = useContext(AgentHoldContext);
   const consumer = Boolean(cv && cv.consumer);
   const now = consumer ? null : nowProp;
   const starter = consumer && cv.starter ? cv.starter : labStarter;
@@ -631,16 +635,21 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
     denyFailed.current = false;
     if (!afterFail) setSoNote("");
     generation.current += 1;
+    let result;
+    try {
+      result = startOverFn({ generation: generation.current, story: storyOn });
+      if (result && typeof result.then === "function") result = await result;
+    } catch { result = false; }
+    if (result === false) return; // a failed lab reset preserves every view and its draft together
     clearChat(labId); // criterion 29.9: the stored chat goes with the conversation
     fillPicker.current?.clear(); // clear the composer's state, not only its controlled DOM value
-    startOverFn({ generation: generation.current, story: storyOn });
     setSoSaid((said) => (said === "Started over" ? "Started over." : "Started over"));
     inputRef.current?.focus({ preventScroll: true });
   };
 
   const start = starter && !turns.length;
   const used = historyOf(composer, turns);
-  const promptsBusy = (composer && composer.kind !== "run" ? busyOf(composer, effectiveTurns) || Boolean(beat) : Boolean(beat)) || Boolean(modalWhy);
+  const promptsBusy = (composer && composer.kind !== "run" ? busyOf(composer, effectiveTurns) || Boolean(beat) : Boolean(beat)) || Boolean(modalWhy) || Boolean(evidenceHold);
   const place = pl?.place || "dock";
   const rect = floating ? pl.rect : null;
   const tool = (testId, label, icon, onClick) => (
@@ -719,7 +728,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
         {panel && <div className="agentcol__panel" data-testid="agent-panel-slot">{panel}</div>}
         {foot ? <div className="agentcol__foot">{foot}</div> : chips && chips.items.length > 0 && <Chips chips={chips} used={used} busy={promptsBusy} focusInput={composer && composer.kind !== "run" ? focusInput : null} />}
         {picker && <Picker picker={picker} used={used} busy={promptsBusy} focusInput={composer && composer.kind !== "run" ? focusInput : null} fillInput={fillInput} />}
-        {composer && <div className="agentcol__compose"><Composer composer={{ ...composer, pickerRef: fillPicker }} turns={effectiveTurns} inputRef={inputRef} beatOpen={Boolean(beat)} blockedReason={modalWhy} /></div>}
+        {composer && <div className="agentcol__compose"><Composer composer={{ ...composer, pickerRef: fillPicker }} turns={effectiveTurns} inputRef={inputRef} beatOpen={Boolean(beat)} blockedReason={modalWhy} evidenceHold={evidenceHold?.reason} /></div>}
       </div>
     </section>
   );

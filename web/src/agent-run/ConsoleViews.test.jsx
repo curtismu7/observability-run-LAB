@@ -1,6 +1,6 @@
 // Console first, then Show details opens the unchanged Agent + Evidence UI
 // (docs/specs/2026-12-08-console-then-details.md).
-import { cloneElement, useCallback, useEffect, useMemo, useState } from "react";
+import { StrictMode, cloneElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ConsoleViews, { nextConsoleStep, startConsoleViewOf } from "./ConsoleViews";
@@ -136,6 +136,23 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(startConsoleViewOf("/console-test/", "classic", "")).toBe("console");
     sessionStorage.setItem("agentRun.console:/console-test/", "classic");
     expect(startConsoleViewOf("/console-test/", undefined, "")).toBe("console");
+  });
+
+  test("development StrictMode keeps the one portal host attached and removes it on real unmount", () => {
+    const { result, ...props } = fixture();
+    result.unmount();
+    const view = render(<StrictMode><ConsoleViews {...props} /></StrictMode>);
+    const host = document.querySelector(".ca-agent-host");
+    expect(host?.parentNode).toBe(screen.getByTestId("ca-agent-slot"));
+    expect(screen.getByTestId("one-agent")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Persistent draft"), { target: { value: "survives Strict Effects" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    expect(host?.parentNode).toBe(screen.getByTestId("ca-agent-slot"));
+    expect(screen.getByTestId("unchanged-details")).toContainElement(host);
+    expect(screen.getByLabelText("Persistent draft")).toHaveValue("survives Strict Effects");
+    expect(document.querySelectorAll(".ca-agent-host")).toHaveLength(1);
+    view.unmount();
+    expect(document.querySelector(".ca-agent-host")).toBeNull();
   });
 
   test("Show details and back preserve the agent and draft; only Details offers the outer Story control", () => {
@@ -2228,6 +2245,55 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true");
   });
 
+  test("a busy shared composer blocks manual preset fills and Send without auto-submitting later", async () => {
+    const asked = vi.fn();
+    const f = fixture({ agent: <MountedComposer onAsk={asked} />, busy: true });
+    fireEvent.click(screen.getByTestId("console-prompt-order"));
+    expect(f.onFill).not.toHaveBeenCalled();
+    expect(asked).not.toHaveBeenCalled();
+    f.result.rerender(<ConsoleViews {...f} busy={false} />);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  test("an evidence hold blocks both preset refills and ordinary Send", async () => {
+    const asked = vi.fn();
+    const f = fixture({ agent: <MountedComposer onAsk={asked} /> });
+    const heldRun = fixtureRun({ live: { shown: hops, held: true, done: false, playing: false } });
+    f.result.rerender(<ConsoleViews {...f} run={heldRun} />);
+    fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "Do not submit while approval is outstanding" } });
+    expect(screen.getByRole("button", { name: "Send", exact: true })).toHaveAttribute("aria-disabled", "true");
+    expect(document.getElementById(screen.getByRole("button", { name: "Send", exact: true }).getAttribute("aria-describedby"))).toHaveTextContent("approval");
+    fireEvent.click(screen.getByTestId("console-prompt-order"));
+    fireEvent.click(screen.getByRole("button", { name: "Send", exact: true }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    expect(asked).not.toHaveBeenCalled();
+    expect(f.onAsk).not.toHaveBeenCalled();
+    expect(f.onFill).not.toHaveBeenCalled();
+  });
+
+  test("an obligation evidence hop cancels a pending preset and blocks ordinary Send", async () => {
+    const asked = vi.fn();
+    const f = fixture({ agent: <MountedComposer onAsk={asked} /> });
+    const obligation = { ...hops[1], n: 3, verdict: "obligation", title: "Approval required" };
+    f.result.rerender(<ConsoleViews {...f} run={fixtureRun({ shown: [...hops, obligation], live: { shown: [...hops, obligation], done: false, playing: false } })} />);
+    fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "Do not submit while approval is outstanding" } });
+    expect(screen.getByRole("button", { name: "Send", exact: true })).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(screen.getByTestId("console-prompt-order"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    expect(asked).not.toHaveBeenCalled();
+    expect(f.onAsk).not.toHaveBeenCalled();
+  });
+
+  test("an evidence hold does not turn Reset into a modal block: Reset retains the existing held denial", async () => {
+    const denied = vi.fn(() => true);
+    const started = vi.fn();
+    fixture({ agent: <AgentColumn agent={{ name: "Held agent" }} composer={{ kind: "chat", value: "unsent", onChange: vi.fn(), onSubmit: vi.fn() }} onStartOver={started} denyHeld={denied} status="held" heldAt="the issuer" />, layoutProps: { evidence: <aside>Evidence</aside> }, run: fixtureRun({ live: { shown: hops, held: true, done: false, playing: false } }) });
+    await act(async () => { window.dispatchEvent(new Event("lab:top-menu-reset")); });
+    await waitFor(() => expect(denied).toHaveBeenCalledOnce());
+    expect(started).toHaveBeenCalledOnce();
+  });
+
   test("a partially revealed tokenless run does not claim that the whole run carries no tokens", () => {
     fixture({ run: fixtureRun({ shown: [hops[0]] }) });
     expect(screen.getByTestId("tokens-empty")).not.toHaveTextContent("This run carries no tokens.");
@@ -2290,6 +2356,24 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     }
   });
 
+  test("an explicit run decision, not an expected refused hop, drives the completed-run banner", () => {
+    const expectedRefusal = [
+      { n: 1, from: "agent", to: "mcp", verdict: "deny", title: "Blocked call correctly rejected" },
+      { n: 2, from: "mcp", to: "agent", verdict: "ok", title: "Expected refusal recorded" },
+    ];
+    expect(runProgress({ hops: expectedRefusal, shown: expectedRefusal })).toMatchObject({ state: "refused" });
+    expect(runProgress({ hops: expectedRefusal, shown: expectedRefusal, decision: { outcome: "DENY" } })).toMatchObject({ state: "refused" });
+    expect(runProgress({ hops: expectedRefusal, shown: expectedRefusal, decision: { outcome: "ERROR" } })).toMatchObject({ state: "refused" });
+    const passing = runProgress({ hops: expectedRefusal, shown: expectedRefusal, decision: { outcome: "PERMIT" } });
+    expect(passing).toMatchObject({ state: "complete", status: "Run complete · 2 of 2 steps" });
+    expect(runProgress({ hops: expectedRefusal, shown: expectedRefusal, decision: "pass" }).state).toBe("complete");
+    expect(runProgress({ hops: expectedRefusal, shown: [expectedRefusal[0]], decision: { outcome: "PERMIT" } }).state).toBe("running");
+    fixture({ run: fixtureRun({ hops: expectedRefusal, shown: expectedRefusal, decision: { outcome: "PERMIT" } }) });
+    expect(screen.getByTestId("console-progress-status")).toHaveAttribute("data-state", "complete");
+    expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Run complete · 2 of 2 steps");
+    expect(screen.getByTestId("console-refusal")).toHaveTextContent("Blocked call correctly rejected");
+  });
+
   test("Console actor defaults come from the neutral actor registry, not a specific lab", () => {
     fixture({ run: fixtureRun({ hops: [hops[0], { ...hops[1], verdict: "ok" }] }) });
     expect(screen.getByRole("button", { name: "Agent: show details" })).toHaveTextContent("Agent");
@@ -2303,6 +2387,23 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     } });
     expect(screen.getByRole("button", { name: "Acme travel agent: show details" })).toBeInTheDocument();
     expect(screen.queryByText("Poppy · your agent")).toBeNull();
+  });
+
+  test("revealed supplied routes retain their captions, handles, sag and straight-line geometry", () => {
+    const first = { n: 1, from: "browser", to: "agent", title: "Generated title", verdict: "ok" };
+    const second = { n: 2, from: "agent", to: "browser", title: "Generated answer", verdict: "ok" };
+    fixture({ graph: {
+      nodes: [{ id: "browser", label: "Customer" }, { id: "agent", label: "Acme agent" }],
+      edges: [
+        { id: "h1", source: "browser", target: "agent", label: "The lab's supplied request caption", sourceHandle: "s-b", targetHandle: "t-b", sag: 73 },
+        { id: "h2", source: "agent", target: "browser", label: "The lab's supplied answer caption", sourceHandle: "s-t", targetHandle: "t-t", straight: true },
+      ],
+    }, run: fixtureRun({ hops: [first, second], shown: [first, second] }) });
+    const edges = JSON.parse(screen.getByTestId("console-edges").getAttribute("data-edges"));
+    expect(edges.find((edge) => edge.id === "h1")).toMatchObject({ sourceHandle: "s-b", targetHandle: "t-b", data: { sag: 73 } });
+    expect(edges.find((edge) => edge.id === "h2")).toMatchObject({ sourceHandle: "s-t", targetHandle: "t-t", data: { straight: true } });
+    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("The lab's supplied request caption");
+    expect(screen.getByTestId("dk-label-h2")).toHaveTextContent("The lab's supplied answer caption");
   });
 
   test("a lab-wired composer Step advances the supplied reveal exactly once and never sends", () => {
@@ -2533,6 +2634,106 @@ describe("empty, error and narrow-view contracts", () => {
     expect(screen.queryByText(TOKEN)).toBeNull();
   });
 });
+describe("deferred and failed run evidence (ai-control exact-diff review)", () => {
+  test("pending evidence announces both loads and hides residual hops without claiming zero tokens", () => {
+    fixture({ run: fixtureRun({ live: { shown: hops, done: false, playing: false }, evidenceReady: false }) });
+    expect(screen.getAllByRole("status", { name: "Loading prepared evidence" })).toHaveLength(3);
+    expect(screen.queryByTestId("console-progress-status")).toBeNull();
+    expect(screen.queryByTestId("console-empty-run")).toBeNull();
+    expect(screen.queryByText(/No trace entries yet/)).toBeNull();
+    expect(screen.queryByText(/No token has been carried/)).toBeNull();
+    expect(screen.queryByLabelText("0 active tokens")).toBeNull();
+    expect(screen.getByLabelText("Active token count unavailable")).toHaveTextContent("—");
+    expect(screen.queryByTestId("tokens-empty")).toBeNull();
+    expect(screen.queryByTestId("topology-canvas")).toBeNull();
+    expect(screen.queryByText("Ask the agent")).toBeNull();
+    expect(screen.queryByText(TOKEN)).toBeNull();
+  });
+
+  test("a gateway error is named in both panels and Retry only calls the supplied evidence callback", () => {
+    const calls = [];
+    const retry = vi.fn(() => calls.push("evidence"));
+    const f = fixture({ run: fixtureRun({ live: { shown: hops, done: true, playing: false }, evidenceReady: false, error: "Gateway error: 503", retry }) });
+    const errors = screen.getAllByTestId("console-evidence-error");
+    expect(errors).toHaveLength(3);
+    expect(screen.queryByTestId("console-progress-status")).toBeNull();
+    expect(screen.queryByTestId("console-empty-run")).toBeNull();
+    for (const error of errors) expect(error).toHaveTextContent("Gateway error: 503");
+    expect(screen.queryByText(/No trace entries yet/)).toBeNull();
+    expect(screen.queryByText(/No token has been carried/)).toBeNull();
+    expect(screen.queryByTestId("tokens-empty")).toBeNull();
+    expect(screen.queryByTestId("topology-canvas")).toBeNull();
+    expect(screen.queryByText("Ask the agent")).toBeNull();
+    expect(screen.queryByText(TOKEN)).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Try evidence again" })).toHaveLength(3);
+    fireEvent.click(screen.getAllByRole("button", { name: "Try evidence again" })[0]);
+    expect(retry).toHaveBeenCalledOnce();
+    expect(calls).toEqual(["evidence"]);
+    expect(f.onAsk).not.toHaveBeenCalled();
+    expect(f.result.rerender(<ConsoleViews {...f} run={fixtureRun({ evidenceReady: false, error: new Error("Evidence failed"), retry: vi.fn() })} />)).toBeUndefined();
+    expect(screen.getAllByText(/Evidence failed/)).toHaveLength(3);
+    expect(screen.getByLabelText("Active token count unavailable")).toHaveTextContent("—");
+  });
+
+  test.each([{ evidenceReady: false }, { evidenceReady: false, error: "Evidence failed" }])("held prompts stay locked without busy when evidence is unavailable: %j", (state) => {
+    const f = fixture({ run: fixtureRun({ live: { shown: hops, held: true, done: false, playing: false }, ...state }) });
+    f.result.rerender(<ConsoleViews {...f} run={{ ...fixtureRun({ ...state, hops: [{ ...hops[hops.length - 1], verdict: "held" }], shown: [{ ...hops[hops.length - 1], verdict: "held" }] }) }} />);
+    const preset = screen.getByTestId("console-prompt-order");
+    expect(preset).toHaveAttribute("aria-disabled", "true");
+    expect(preset).toHaveAttribute("title", "Answer the pending approval before starting another run");
+    fireEvent.click(preset);
+    expect(f.onFill).not.toHaveBeenCalled();
+    expect(f.onAsk).not.toHaveBeenCalled();
+  });
+
+  test.each([{ evidenceReady: false }, { evidenceReady: false, error: "Evidence failed" }])("unavailable evidence closes trace and token dialogs without restoring stale details: %j", (state) => {
+    const f = fixture();
+    fireEvent.click(screen.getByRole("button", { name: "Pop out step 1", exact: true }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    f.result.rerender(<ConsoleViews {...f} run={fixtureRun(state)} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    f.result.rerender(<ConsoleViews {...f} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pop out token 1", exact: true }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    f.result.rerender(<ConsoleViews {...f} run={fixtureRun(state)} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    f.result.rerender(<ConsoleViews {...f} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("an external header publishes before passive effects and stops after removal", () => {
+    const phases = [];
+    function Probe({ external }) {
+      const probeRef = useRef(null);
+      const externalSwitches = () => screen.queryAllByRole("button", { name: "Show details" }).filter((node) => probeRef.current?.contains(node)).length;
+      const [published, setPublished] = useState(null);
+      const publish = useCallback((view) => { phases.push(`published:${view}`); setPublished(view); }, []);
+      useLayoutEffect(() => { phases.push(`layout:${externalSwitches()}`); });
+      useEffect(() => { phases.push(`passive:${externalSwitches()}`); });
+      return <><div ref={probeRef}><button type="button">{published === "console" ? "Show details" : "Console view"}</button></div>
+        <ConsoleViews externalHeader={external} onViewChange={publish} labId="/external-phase/" prompts={[]} agent={<Agent turns={[]} />}
+        layoutProps={{ onStartOver: vi.fn(), evidence: <aside>Evidence</aside> }} run={{ hops: [], shown: [], mode: "mock", JsonView: Json }} /></>;
+    }
+    const result = render(<Probe external />);
+    expect(phases[0]).toBe("published:console");
+    expect(phases.at(-1)).toBe("passive:1");
+    expect(phases.filter((p) => p.startsWith("published:"))).toEqual(["published:console"]);
+    result.rerender(<Probe external={false} />);
+    expect(phases.filter((p) => p.startsWith("published:"))).toEqual(["published:console"]);
+    expect(phases.at(-1)).toBe("passive:1");
+  });
+
+  test("legacy hop-backed records still show their revealed token count and no retry", () => {
+    const f = fixture({ run: fixtureRun({ evidenceReady: true, retry: vi.fn() }) });
+    expect(within(screen.getByRole("region", { name: "Active Tokens" })).getByLabelText("1 active tokens")).toBeTruthy();
+    expect(screen.getByTestId("topology-canvas")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try evidence again" })).toBeNull();
+    f.result.rerender(<ConsoleViews {...f} run={fixtureRun({ hops: [], shown: [], evidenceReady: true, error: "No evidence" })} />);
+    expect(screen.queryByRole("button", { name: "Try evidence again" })).toBeNull();
+  });
+});
+
 // This comparison belongs to the canonical mirror. Downstream copies are independent
 // standalones: their own pin suite checks the copied bytes against agent-run.sha256,
 // and they have no sibling shared/ source tree for this test to read.

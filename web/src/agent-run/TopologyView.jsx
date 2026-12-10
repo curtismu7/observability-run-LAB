@@ -442,7 +442,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     let id = base, suffix = 2;
     while (futureIds.has(id)) id = `${base}-${suffix++}`;
     futureIds.add(id);
-    return { h: { ...(hop ?? {}), ...h, n, from: h.source, to: h.target, title: hop?.title ?? null }, i, id, reported: Boolean(hop) };
+    return { h: { ...(hop ?? {}), ...h, n, from: h.source, to: h.target, title: hop?.title ?? null }, i, id, supplied: h, reported: Boolean(hop) };
   });
   const seenN = new Set(future.filter(({ reported }) => reported).map(({ h }) => h.n));
   const drawn = futureEdges ? (future.length || steps.length ? [...future, ...steps.filter((h) => !seenN.has(h.n)).map((h, i) => ({ h, i, reported: true }))] : []) : steps.map((h, i) => ({ h, i, reported: true })).filter(({ h }) => seenSet.has(h.n));
@@ -465,36 +465,32 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     // neighbour's side or detour when it appears (the browser moves, returns and later calls share pairs).
     return (fitRoutes && consoleRoute(h, compact, steps, phone, poppyFlow, supplied, g.nodes.length)) || routeArrows(drawnWithHops.slice(0, k + 1).map(({ h: step }) => step), livePositions)[k];
   });
-  const edges = drawnWithHops.map(({ h, id, reported }, k) => {
-    const { s: a, t: b, sag, straight } = routes[k];
-    // A positive h<n> must name a reported hop to become evidence. An explicitly
-    // supplied ID is future even if an unnumbered instance of this route reports a hop.
+  const edges = drawnWithHops.map(({ h, id, reported, supplied: suppliedEdge }, k) => {
+    const { s: a, t: b } = routes[k];
+    const sag = suppliedEdge?.sag ?? routes[k].sag, straight = suppliedEdge?.straight ?? routes[k].straight;
+    const sourceHandle = suppliedEdge?.sourceHandle ?? `s-${a}`, targetHandle = suppliedEdge?.targetHandle ?? `t-${b}`;
     const revealed = !futureEdges || (reported && seenSet.has(h.n));
     const now = revealed && nowN === h.n;
-    const stroke = fitRoutes ? consoleStroke(h, compact) : stepStroke(h);
+    const stroke = futureEdges && !revealed ? "var(--console-unused-edge)" : fitRoutes ? consoleStroke(h, compact) : stepStroke(h);
     return {
-      // Console shows unrevealed geometry in the neutral idle colour; only a revealed hop can be lit, selected or refused.
-      id: id ?? `h${h.n}`, source: h.from, target: h.to, sourceHandle: `s-${a}`, targetHandle: `t-${b}`, type: "arrow", animated: now && !reduced,
+      // The report-associated visual id is stable; the supplied handles and sag still describe its geometry.
+      id: id ?? suppliedEdge?.id ?? `h${h.n}`, source: suppliedEdge?.source ?? h.from, target: suppliedEdge?.target ?? h.to, sourceHandle, targetHandle, type: "arrow", animated: now && !reduced,
       className: `tp-edge${fitRoutes ? " tp-edge--console" : ""}${now ? " tp-edge--now" : ""}${!revealed ? " tp-edge--future" : ""}${revealed && (h.verdict === "deny" || h.verdict === "error") ? " tp-edge--deny" : ""}${revealed && (h.verdict === "held" || h.verdict === "obligation") ? " tp-edge--warn" : ""}`,
-      style: { "--lane": revealed ? stroke : "var(--console-unused-edge)" }, data: { sag, straight },
-      markerEnd: { type: MarkerType.ArrowClosed, color: revealed ? stroke : "var(--console-unused-edge)" },
+      style: { "--lane": stroke }, data: { sag, straight },
+      markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
     };
   });
-  const labels = drawnWithHops.map(({ h, reported }, k) => {
+  const labels = drawnWithHops.map(({ h, i, reported, supplied: suppliedEdge }, k) => {
     const revealed = !futureEdges || (reported && seenSet.has(h.n));
-    return { id: edges[k].id, text: revealed ? fitRoutes ? diagramCaption(h, shortHopLabels) : `${h.n}. ${h.title}` : "", source: h.from, target: h.to, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag: routes[k].sag, active: revealed && nowN === h.n, dim: futureEdges && !revealed, style: { "--lane": futureEdges && !revealed ? "var(--console-unused-edge)" : fitRoutes ? consoleStroke(h, compact) : stepStroke(h) }, at: phone && fitRoutes ? phoneLabelAt(h, steps, supplied, poppyFlow) : undefined, prefer: routes[k].sag ? 0 : isReply(drawnWithHops.map(({ h: step }) => step), k) ? 16 : hasReply(drawnWithHops.map(({ h: step }) => step), k) ? -16 : 0 };
+    const sag = suppliedEdge?.sag ?? routes[k].sag;
+    return { id: edges[k].id, hop: h, text: revealed ? suppliedEdge?.label ?? (fitRoutes ? diagramCaption(h, shortHopLabels) : `${h.n}. ${h.title}`) : "", source: h.from, target: h.to, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag, active: revealed && nowN === h.n, dim: futureEdges && !revealed, style: { "--lane": futureEdges && !revealed ? "var(--console-unused-edge)" : fitRoutes ? consoleStroke(h, compact) : stepStroke(h) }, at: phone && fitRoutes ? phoneLabelAt(h, steps, supplied, poppyFlow) : undefined, prefer: sag ? 0 : isReply(drawnWithHops.map(({ h: step }) => step), k) ? 16 : hasReply(drawnWithHops.map(({ h: step }) => step), k) ? -16 : 0 };
   });
   const actions = useMemo(() => ({
     open: (id) => setOpen(id), close: () => setOpen(null),
     link: (id) => { const u = new URL(window.location.href); u.searchParams.set("box", id); return u.toString(); },
   }), []);
-  // A stable visual id is not always h<n> (named alternatives and collision suffixes).
-  // Select the hop associated with this exact route, never parse its presentation id.
-  const pick = (item) => {
-    const route = drawnWithHops.find((entry) => entry.id === item.id);
-    onSelect?.(route?.reported && route.h.n > 0 ? route.h.n : Number(String(item.id).slice(1)));
-  };
-  const pickIfRevealed = (item) => onSelect && item.text && pick(item);
+  const pick = useCallback((item) => onSelect?.(item.hop?.n), [onSelect]);
+  const pickIfRevealed = (item) => onSelect && seenSet.has(item.hop?.n) && pick(item);
 
   return (
     <>
