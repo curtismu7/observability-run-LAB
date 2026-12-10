@@ -37,9 +37,16 @@ export function hopsOf(run, { mode = 'mock' } = {}) {
   const call = run.kind === 'call';
   const tool = run.tool || (run.trace?.request?.body?.params?.name ?? '');
 
-  // Hop 1: the agent asks (through the aggregate, or at a member directly).
+  // Hop 1 is the traveller prompt; hop 2 is the agent's recorded gateway request.
   raw.push({
-    n: 1, kind: call ? 'tool-call' : 'tools-list',
+    n: 1, kind: 'prompt',
+    label: `The traveller asked the agent: ${call ? tool : 'list available tools'}.`,
+    title: 'Ask',
+    from: 'browser', to: 'agent', verdict: 'ok', mock, traceparent: tp('a0'),
+    request: {}, response: {},
+  });
+  raw.push({
+    n: 2, kind: call ? 'tool-call' : 'tools-list',
     label: `${run.caller?.label || 'The caller'} asked ${call ? `tools/call for ${tool}` : 'tools/list'}${run.view === 'direct' ? `, using the member ${run.member?.alias || ''} directly` : ' through the aggregate'}.`,
     from: 'agent', to: 'gateway', verdict: 'ok', mock, traceparent: tp('a1'),
     request: structuredClone(run.trace?.request ?? {}),
@@ -56,7 +63,7 @@ export function hopsOf(run, { mode = 'mock' } = {}) {
   const replyDenied = !mock && replyReading?.outcome === 'refused';
   const replyFault = !mock && (!replyReading || !['allowed', 'refused'].includes(replyReading.outcome));
   const isDenial = (d) => d.outcome === 'fail' && (mock
-    ? ['check-tool-filter', 'check-member-policy', 'check-aggregate-cap', 'direct-policy'].includes(d.id)
+    ? ['check-unknown', 'check-tool-filter', 'check-member-policy', 'check-aggregate-cap', 'direct-policy'].includes(d.id)
     : replyDenied);
   const isFault = (d) => d.outcome === 'fail' && !isDenial(d);
   const fails = decisions.filter(isDenial);
@@ -67,9 +74,9 @@ export function hopsOf(run, { mode = 'mock' } = {}) {
   const skippedChecks = decisions.filter((d) => d.outcome === 'skipped');
 
   if (ranChecks.length || (!refused && !failed)) {
-    // Hop 2: the gateway check. Stages mirror the checks the engine ran; the hop's verdict is the run's.
+    // Hop 3: the gateway check. This self-check consumes no request-flow edge.
     raw.push({
-      n: 2, kind: 'gateway-check',
+      n: 3, kind: 'gateway-check',
       label: 'The aggregate gateway checked the call (its filter chain, in this lab the six checks).',
       from: 'gateway', to: 'gateway', verdict: refused ? 'deny' : failed ? 'error' : 'ok', mock, traceparent: tp('a2'),
       request: {}, response: structuredClone(run.trace?.response ?? {}),
@@ -88,7 +95,7 @@ export function hopsOf(run, { mode = 'mock' } = {}) {
   if (refused || failed) {
     const f = fails[0] || faults[0];
     raw.push({
-      n: 3, kind: 'tool-refused',
+      n: 4, kind: 'tool-refused',
       label: f
         ? `${refused ? 'Refused' : 'Failed'}: ${f.label || f.id}. ${f.evidence || ''}`
         : `${refused ? 'Refused' : 'Failed'}: ${replyReading?.message || 'The reply is not a completed result.'}`,
@@ -115,9 +122,9 @@ export function hopsOf(run, { mode = 'mock' } = {}) {
       ? firstText(run.trace?.response?.body)
       : `${(run.trace?.response?.body?.result?.tools ?? run.trace?.response?.body?.tools ?? []).length} tool(s) listed`;
     raw.push({
-      n: raw.length + 1, kind: 'agent-reply',
+      n: 4, kind: 'agent-reply',
       label: 'The agent answers from what the run produced.',
-      from: 'agent', to: 'agent', verdict: 'ok', mock, traceparent: tp('a9'),
+      from: 'agent', to: 'browser', verdict: 'ok', mock, traceparent: tp('a9'),
       request: {}, response: {},
       note: text,
     });

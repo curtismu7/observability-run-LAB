@@ -8,6 +8,24 @@ const PROMPT_WIDTH = 260;
 const SEPARATORS = 36;
 const MIN_ROW = PROMPT_WIDTH + SEPARATORS + MIN_CHAT + MIN_EVIDENCE * 2;
 
+// A valid localStorage value or a resize in this mount owns the height. Merely crossing a
+// breakpoint must not capture the previous responsive default as a saved user preference.
+function useResponsiveHeight(key, stacked, defaultHeight, minimum, maximum) {
+  const read = () => {
+    try { const value = Number(localStorage.getItem(key)); return value >= minimum && value <= maximum ? value : null; } catch { return null; }
+  };
+  const [saved] = useState(read);
+  const [custom, setCustom] = useState(null);
+  return {
+    height: custom ?? saved ?? defaultHeight,
+    resize: (value) => {
+      const next = Math.max(minimum, Math.min(maximum, Math.round(value)));
+      setCustom(next);
+      try { localStorage.setItem(key, String(next)); } catch { /* page only */ }
+    },
+  };
+}
+
 function readWidths(key) {
   try {
     const raw = JSON.parse(localStorage.getItem(key) || "null");
@@ -172,17 +190,10 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
 export function useEvidenceHeight(labId, panel, collapsed) {
   const key = `agentRun.console-height:${labId}:${panel}`;
   const stacked = useMediaQuery("(max-width: 1100px)");
-  const initialHeight = stacked ? 600 : 420;
-  const [height, setHeight] = useState(() => {
-    try { const value = Number(localStorage.getItem(key)); return value >= 200 && value <= 900 ? value : initialHeight; } catch { return initialHeight; }
-  });
+  const initialHeight = stacked ? 600 : 560;
+  const { height, resize } = useResponsiveHeight(key, stacked, initialHeight, 200, 900);
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
-  const resize = useCallback((next) => {
-    const value = Math.max(200, Math.min(900, Math.round(next)));
-    setHeight(value);
-    try { localStorage.setItem(key, String(value)); } catch { /* page only */ }
-  }, [key]);
   const handle = {
     className: "console-height-resize", role: "separator", tabIndex: collapsed ? -1 : 0,
     "aria-label": `Resize ${panel} height`, "aria-orientation": "horizontal", "aria-disabled": collapsed ? "true" : undefined,
@@ -214,11 +225,12 @@ export function useEvidenceHeight(labId, panel, collapsed) {
   return { height, handle };
 }
 
-export function useDiagramHeight() {
-  const [height, setHeight] = useState(useMediaQuery("(max-width: 1100px)") ? 360 : 280);
+export function useDiagramHeight(labId) {
+  const phone = useMediaQuery("(max-width: 1100px)");
+  const key = `agentRun.console-diagram-height:${labId}`;
+  const { height, resize } = useResponsiveHeight(key, phone, phone ? 200 : 160, 160, 720);
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
-  const resize = (next) => setHeight(Math.max(160, Math.min(720, Math.round(next))));
   const onKeyDown = (event) => {
     const steps = { ArrowUp: -40, ArrowDown: 40, Home: 160, End: 720 };
     if (!(event.key in steps)) return;
@@ -243,5 +255,5 @@ export function useDiagramHeight() {
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
-  return { height, onKeyDown, onPointerDown };
+  return { height, onKeyDown, onPointerDown, onDoubleClick: () => resize(phone ? 200 : 160) };
 }

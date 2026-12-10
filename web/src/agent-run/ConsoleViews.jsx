@@ -1,4 +1,4 @@
-import { Children, isValidElement, useCallback, useEffect, useMemo, useState } from "react";
+import { Children, isValidElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import ShellBar from "../top-menu/ShellBar.jsx";
 import { AgentSlotProvider, AgentSlot } from "./AgentSlot";
@@ -100,41 +100,41 @@ function EvidencePanel({ name, collapsed, onToggle, children, className = "", he
 }
 
 const DEFAULT_STEPS = [
-  { label: "You ask", text: "Pick a preset to fill Chat and send it, or type your own message and press Send." },
+  { label: "You ask", text: "Pick a preset to fill Chat, review or edit it, then Send. Or type your own message." },
   { label: "The agent works", text: "The agent carries out the request through the connections this lab provides." },
   { label: "Checks happen", text: "Only the requests and policy decisions this run reports become evidence." },
   { label: "You inspect the run", text: "Activity, tokens and Show details reveal what was actually recorded." },
 ];
 function ConsoleIntro({ intro }) {
   const { title = "Agent Console", summary = "Ask the agent a question, then inspect the recorded requests, responses and tokens." } = intro || {};
+  const phone = useMediaQuery("(max-width: 600px)");
   const steps = Array.from({ length: 4 }, (_, i) => intro?.steps?.[i] || DEFAULT_STEPS[i]);
-  const apis = intro?.apis?.length ? intro.apis : [{ term: "The run’s API calls", description: "Choose a preset or send a message. The Activity panel shows the actual request and response for each recorded step; no example host is invented for this lab." }];
+  const journey = <ol className="console-journey" aria-label="How the agent works">{steps.map(({ label, text }, i) => <li key={`${label}:${i}`}><strong>{label}</strong><span>{text}</span></li>)}</ol>;
   return <header className="console-intro">
-    <div className="console-intro__head"><h1 className="console-title">{title}</h1>{intro?.help && <a className="console-help" href={intro.help.href}>{intro.help.label}</a>}</div>
-    <p className="console-summary">{summary}</p>
-    <ol className="console-journey" aria-label="How the agent works">{steps.map(({ label, text }, i) => <li key={`${label}:${i}`}><strong>{label}</strong><span>{text}</span></li>)}</ol>
-    <details className="console-api-guide"><summary>Understand the APIs</summary><dl>{apis.map(({ term, description, example }) => <div key={term}><dt>{term}</dt><dd>{description}{example && <span className="console-api-guide__call"><span className="console-api-guide__label">Example API call</span><code className="console-api-guide__example">{example}</code></span>}</dd></div>)}</dl></details>
+    <div className="console-intro__description">
+      <div className="console-intro__head"><h1 className="console-title">{title}</h1>{intro?.help && <a className="console-help" href={intro.help.href}>{intro.help.label}</a>}</div>
+      <p className="console-summary">{summary}</p>
+    </div>
+    {phone ? <details className="console-journey-fold"><summary>How the agent works</summary>{journey}</details> : journey}
   </header>;
 }
 
-function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run, graph, intro, poppyFlow = false, usedPrompts = [] }) {
+function ApiReference({ apis }) {
+  return <dl className="console-api-reference">{apis.map(({ term, description, example }) => <div key={term}><dt>{term}</dt><dd>{description}{example && <span className="console-api-reference__call"><span className="console-api-reference__label">Example API call</span><code className="console-api-reference__example">{example}</code></span>}</dd></div>)}</dl>;
+}
+
+function Console({ prompts = [], busy = false, onFill, agent, agentProps, labId, run, graph, intro, poppyFlow = false, usedPrompts = [] }) {
   const hops = run?.hops || [];
-  const firePreset = (text) => {
-    if (busy || held) return;
-    // onAsk is the lab's existing deduped compose callback: it commits this draft and dispatches once.
-    if (onFill) flushSync(() => onFill(text));
-    onAsk?.(text);
-  };
   const [traceCollapsed, setTraceCollapsed] = useState(false);
   const [tokensCollapsed, setTokensCollapsed] = useState(false);
   const traceHeight = useEvidenceHeight(labId, "Agent activity", traceCollapsed);
   const tokensHeight = useEvidenceHeight(labId, "Active Tokens", tokensCollapsed);
   const rowHeight = Math.max(traceCollapsed ? 44 : traceHeight.height, tokensCollapsed ? 44 : tokensHeight.height);
-  // Evidence may be 200px or fully collapsed; keep the mounted Chat, its 160px transcript and own composer usable.
-  // A desktop starts with room for the composer above the fold; saved/larger evidence still takes its requested height.
-  const workspaceHeight = Math.max(rowHeight, agent ? 420 : 44);
+  // Prompt and Send stay above the first-viewport fold; longer transcripts scroll locally.
+  // Saved/larger evidence still takes its requested height.
+  const workspaceHeight = Math.max(rowHeight, agent && !(traceCollapsed && tokensCollapsed) ? 200 : 44);
   const sizing = useConsoleWidths(labId, { traceCollapsed, tokensCollapsed });
-  const diagram = useDiagramHeight();
+  const diagram = useDiagramHeight(labId);
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
   const [expanded, setExpanded] = useState(null); // { kind, id }
@@ -144,7 +144,7 @@ function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run,
   const shownKey = [...shownIds].join(",");
   // Only the diagram sees the full run, for its grey future-edge geometry. Evidence can never outrun the reveal.
   const evidenceHops = hops.filter((h) => shownIds.has(h.n));
-  const refusal = refusalOf(evidenceHops);
+  const refusal = run?.stop?.message ? { hop: { to: "the tools/call" }, reason: run.stop.message } : refusalOf(evidenceHops);
   const selectedHop = expanded?.kind === "trace" ? evidenceHops.find((h) => h.n === expanded.id) : null;
   const selectedToken = expanded?.kind === "token" ? tokensOf(evidenceHops).find((t) => t.idx === expanded.idx) : null;
   const tokenTokens = tokensOf(evidenceHops);
@@ -171,6 +171,7 @@ function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run,
   const categories = [...new Set(prompts.map((p) => p.category).filter(Boolean))];
   const promptBlocked = Boolean(busy || held);
   const [selectedCategory, setSelectedCategory] = useState(categories[0] || "");
+  const consoleRoot = useRef(null);
   const category = categories.includes(selectedCategory) ? selectedCategory : categories[0] || "";
   // No invented category: unlabelled prompts stay in their own neutral, always-visible group.
   const promptGroups = [
@@ -179,22 +180,37 @@ function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run,
   ];
   const tokenCount = tokensOf(evidenceHops).length;
   const used = new Set(usedPrompts.map(norm));
+  const [filled, setFilled] = useState(null);
+  // The moved agent's own controlled draft is the single selection source;
+  // neither the slot nor its one persistent element is cloned or rewired.
+  const draft = agentProps?.composer?.value;
+  useEffect(() => {
+    if (filled !== null && draft !== filled) setFilled(null);
+  }, [draft, filled]);
+  const fillPreset = (text, event) => {
+    if (busy || held) return;
+    // The parent-controlled draft is also updated here, synchronously. Selecting
+    // again before the clearing effect runs must not leave stale selected state.
+    flushSync(() => { setFilled(text); onFill?.(text); });
+    const host = event?.currentTarget?.closest(".console-view") || consoleRoot.current;
+    host?.querySelector('[data-testid="composer-input"]')?.focus({ preventScroll: true });
+  };
   const explain = typeof intro?.step === "function" ? intro.step : () => null;
+  const hasDiagram = hops.length > 0 || Boolean(graph?.nodes?.length);
   const popToken = selectedToken && <TokensView shown={evidenceHops} selectedTokenId={selectedToken.id} onSelectToken={selectTokenId} selected={selectedToken.seen[0]?.n} onSelect={selectTokenStep} JsonView={run?.JsonView} expectAct={run?.expectAct} />;
   return (
     <>
-    <main className="console-view" id="main" data-testid="console-view">
+    <main className="console-view" id="main" data-testid="console-view" ref={consoleRoot}>
       <ConsoleIntro intro={intro} />
       <section className="console-diagram console-card" aria-label="Request flow">
         <h2 className="console-label">How your agent works</h2>
-        {refusal && <p className="console-refusal" role="status" data-testid="console-refusal"><strong>Refused at {refusal.hop.to}</strong>: {refusal.reason}</p>}
-        {!!hops.length && (() => { const p = runProgress({ hops, shown }); return <p className="sr-only" role="status" data-testid="console-progress-status" data-state={p.state}>{p.accessible}</p>; })()}
-        <div className="console-diagram__canvas" data-testid="console-diagram-canvas" style={{ height: diagram.height }}>
-          {hops.length || graph?.nodes?.length ? <TopologyView hops={hops} shown={shown} selected={run?.selected} onSelect={select} graph={graph} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges fitRoutes poppyFlow={poppyFlow} explain={intro?.node} />
-            : <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
-          {!hops.length && graph?.nodes?.length && <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
+        {refusal && <p className="console-refusal" role="status" data-testid="console-refusal" data-state={run?.stop ? "error" : "refused"}><strong>{run?.stop ? "Stopped at" : "Refused at"} {refusal.hop.to}</strong>: {refusal.reason}</p>}
+        {!!hops.length && (() => { const p = runProgress({ hops, shown }); const stopped = run?.stop?.message; return <p className="sr-only" role="status" data-testid="console-progress-status" data-state={stopped ? "error" : p.state}>{stopped ? `Run stopped with an error. ${stopped}` : p.accessible}</p>; })()}
+        <div className="console-diagram__canvas" data-testid="console-diagram-canvas" data-empty={!hops.length ? "true" : undefined} style={{ height: diagram.height }}>
+          {hasDiagram ? <TopologyView hops={hops} shown={shown} selected={run?.selected} onSelect={select} graph={graph} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges fitRoutes poppyFlow={poppyFlow} explain={intro?.node} /> : null}
+          {!hops.length && <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
         </div>
-        <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize the diagram" onKeyDown={diagram.onKeyDown} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>
+        <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize the diagram" onKeyDown={diagram.onKeyDown} onPointerDown={diagram.onPointerDown} onDoubleClick={diagram.onDoubleClick}><span aria-hidden="true" /></div>
       </section>
       <section className="console-grid console-card" ref={sizing.grid} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` }} data-seven-tracks={sizing.wide ? "" : undefined} aria-label="Agent run console">
         <section className="console-prompts console-side" aria-label="Preset prompts">
@@ -206,7 +222,8 @@ function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run,
                 {heading && <h3 className="sr-only">{heading}</h3>}
                 {items.map((p) => {
                   const tried = used.has(norm(p.text));
-                  return <button type="button" className={`console-prompt${tried ? " console-prompt--used" : ""}`} key={p.id} aria-pressed={tried} aria-label={`${p.text}${tried ? " (used)" : ""}`} aria-disabled={promptBlocked ? "true" : undefined} title={busy && !held ? "Wait for this run to finish" : held ? "Answer the pending approval before starting another run" : tried ? "Already used — run again" : undefined} onClick={() => firePreset(p.text)} data-testid={`console-prompt-${p.id}`}>{p.text}</button>;
+                  const selected = tried || norm(filled) === norm(p.text);
+                  return <button type="button" className={`console-prompt${tried ? " console-prompt--used" : ""}`} key={p.id} aria-pressed={selected} aria-label={`${p.text}${tried ? " (used)" : ""}`} aria-disabled={promptBlocked ? "true" : undefined} title={busy && !held ? "Wait for this run to finish" : held ? "Answer the pending approval before starting another run" : tried ? "Already used — fill the composer again" : undefined} onClick={(event) => fillPreset(p.text, event)} data-testid={`console-prompt-${p.id}`}>{p.text}</button>;
                 })}
               </div>
             )) : <p className="console-empty" data-testid="console-no-prompts">This lab supplies no preset prompts. Type a message in Chat instead.</p>}
@@ -259,8 +276,10 @@ export default function ConsoleViews(props) {
   return <ConsoleFrame {...props} />;
 }
 
-function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, onFill, onAsk, shellBar = {}, agent, layoutProps = {}, details, overlays, run, graph, intro, poppyFlow = false, externalHeader = false, onViewChange = null }) {
+function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, onFill, shellBar = {}, agent, layoutProps = {}, details, overlays, run, graph, intro, poppyFlow = false, externalHeader = false, onViewChange = null }) {
   const [view, go] = useConsoleView(labId);
+  const [apiOpen, setApiOpen] = useState(false);
+  const menuButton = useRef(null);
   const [host] = useState(() => {
     if (typeof document === "undefined") return null;
     const el = document.createElement("div");
@@ -286,18 +305,23 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, onFill, onAsk, s
     {view !== "console" && <ViewSwitch sheet={sheet} label="Console view" onSwitch={() => go("console")} title="Back to the Console, same conversation" />}
     {view !== "details" && <ViewSwitch sheet={sheet} label="Show details" onSwitch={() => go("details")} title="Today’s agent and evidence page, same conversation" />}
   </>;
-  const extra = useMemo(() => ({ node: <>{ownNode}{switches()}</>, sheet: <>{ownSheet}{switches(true)}</> }), [ownNode, ownSheet, view, go]); // eslint-disable-line react-hooks/exhaustive-deps
+  const apiAction = (sheet = false) => <button type="button" className="tbtn" aria-haspopup="dialog" onClick={() => {
+    if (sheet) menuButton.current = document.activeElement;
+    setApiOpen(true);
+  }} data-top-menu-close={sheet ? true : undefined} data-testid={sheet ? "extra-api-guide-sheet" : "extra-api-guide"}>Understand the APIs</button>;
+  const extra = useMemo(() => ({ node: <>{ownNode}{apiAction()}{switches()}</>, sheet: <>{ownSheet}{apiAction(true)}{switches(true)}</> }), [ownNode, ownSheet, view, go]); // eslint-disable-line react-hooks/exhaustive-deps -- the actions close over the current stable view controller
   useEffect(() => { if (externalHeader) onViewChange?.(view, extra); }, [externalHeader, onViewChange, view, extra]);
   const layout = <AgentRunLayout {...layoutProps} labId={layoutProps.labId ?? labId} view={view} evidence={view === "details" ? layoutProps.evidence : null} agent={placedAgent} />;
-  return <ConsumerViewContext.Provider value={{ view, consumer: false, skin: "details" }}>
+  return <ConsumerViewContext.Provider value={{ view, consumer: false, skin: "details", live: run?.live ?? null, stop: run?.stop ?? null }}>
     <AgentSlotProvider value={attach}>
       {!externalHeader && <ShellBar {...brandedShell} extra={extra} />}
       <div className="ca-view" data-ca-view={view}>
-        {view === "console" ? <Console prompts={prompts} usedPrompts={usedPrompts} busy={busy} onFill={onFill} onAsk={onAsk} labId={labId} agent={slot} run={run} graph={graph} intro={intro} poppyFlow={poppyFlow} />
+        {view === "console" ? <Console prompts={prompts} usedPrompts={usedPrompts} busy={busy} onFill={onFill} labId={labId} agent={slot} agentProps={agent?.props} run={run} graph={graph} intro={intro} poppyFlow={poppyFlow} />
           : (typeof details === "function" ? details(slot) : details)}
       </div>
       {host && createPortal(layout, host)}
+      {apiOpen && <FullScreen modal label="Understand the APIs" onClose={() => { setApiOpen(false); menuButton.current = null; }} returnFocusRef={menuButton}><h2>Understand the APIs</h2><ApiReference apis={intro?.apis?.length ? intro.apis : [{ term: "The run’s API calls", description: "Choose a preset or send a message. The Activity panel shows the actual request and response for each recorded step; no example host is invented for this lab." }]} /></FullScreen>}
       {overlays}
     </AgentSlotProvider>
-  </ConsumerViewContext.Provider>;
+    </ConsumerViewContext.Provider>;
 }

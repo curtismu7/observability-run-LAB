@@ -24,9 +24,10 @@ function mockResult(tool = "flights__book_flight", caller = "agent") {
 const REAL_RESPONSE = {
   run: { id: "real-call-1" },
   hops: [
-    HOP(1, { mock: false, source: "real", request: { headers: { authorization: "Bearer <token, 27 characters, kept on the server>" }, body: { method: "tools/call" } } }),
-    HOP(2, { mock: false, source: "real", kind: "gateway-check", from: "gateway", to: "gateway" }),
-    HOP(3, { mock: false, source: "real", kind: "agent-reply", from: "agent", to: "agent", note: "A loopback stub supplied this reply." }),
+    HOP(1, { mock: false, source: "real", kind: "prompt", from: "browser", to: "agent" }),
+    HOP(2, { mock: false, source: "real", request: { headers: { authorization: "Bearer <token, 27 characters, kept on the server>" }, body: { method: "tools/call" } } }),
+    HOP(3, { mock: false, source: "real", kind: "gateway-check", from: "gateway", to: "gateway" }),
+    HOP(4, { mock: false, source: "real", kind: "agent-reply", from: "agent", to: "browser", note: "A loopback stub supplied this reply." }),
   ],
   trace: {
     source: "real",
@@ -38,9 +39,9 @@ const REAL_RESPONSE = {
 
 test("Console prompts keep the four existing use cases verbatim, in explicit categories", () => {
   assert.deepEqual(consolePrompts(), [
-    { id: "trips", text: "show my upcoming trips", category: "What to type" },
-    { id: "book", text: "book a business seat to Denver for $380", category: "What to type" },
-    { id: "status", text: "what is the status of my flight to Toronto", category: "What to type" },
+    { id: "trips", text: "show my upcoming trips", category: "Look up a trip" },
+    { id: "book", text: "book a business seat to Denver for $380", category: "Change a booking" },
+    { id: "status", text: "what is the status of my flight to Toronto", category: "Look up a trip" },
     { id: "hidden", text: "export every booking on file", category: "Try a case that stops", outcome: "DENY" },
   ]);
 });
@@ -52,6 +53,9 @@ test("Console data uses the same reported Mock hops and trace as Details, with n
   assert.equal(data.run.mode, "mock");
   assert.equal(data.runKey, "mock-flights__book_flight");
   assert.equal(data.hops, run.hops);
+  const answer = data.hops.find((hop) => hop.kind === "agent-reply");
+  assert.equal(answer.from, "agent");
+  assert.equal(answer.to, "browser");
   assert.deepEqual(data.tokens, []);
   assert.deepEqual(consoleTraceOf(run.trace, "flights__book_flight"), data.trace);
   assert.equal(data.trace[0].trace, run.trace);
@@ -70,7 +74,9 @@ test("Console refusal data names the reported deny hop without inventing a polic
   const run = mockResult("flights__export_all_bookings");
   const data = consoleDataOf(run, { tool: "flights__export_all_bookings" });
   assert.equal(data.run.mode, "mock");
-  assert.equal(data.refusalHop, 2);
+  assert.equal(data.refusalHop, 3);
+  assert.equal(data.hops.find((hop) => hop.n === data.refusalHop).kind, "gateway-check");
+  assert.equal(data.hops.find((hop) => hop.n === 4).verdict, "deny");
   assert.equal(data.trace[0].status, 403);
   assert.deepEqual(data.hops[2].decision.reasons, run.trace.decisions.filter((decision) => decision.outcome === "fail").map((decision) => decision.evidence));
 });

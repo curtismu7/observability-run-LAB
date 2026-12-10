@@ -17,18 +17,32 @@ const modeSelect = () => screen.getByTestId("mode-seg");
 const modeValue = () => modeSelect().querySelector('[aria-pressed="true"]').textContent;
 const setMode = (source) => fireEvent.click(screen.getByTestId(`mode-${source}`));
 
-async function mount({ info, modeReply } = {}) {
-  const overrides = {};
+async function mount({ info, modeReply, gateway, ...overrides } = {}) {
   if (info) overrides["GET /api/info"] = () => info;
   if (modeReply) overrides["POST /api/mode"] = () => modeReply;
   mockServer(overrides);
-  routeGatewayTo(gatewayOrigin());
+  if (gateway !== false) routeGatewayTo(gatewayOrigin());
   render(<App />);
   await screen.findByTestId("mode-seg");
   await act(async () => {});
 }
 
 describe("rule 19: the Mock/Real toggle", () => {
+  it("keeps the release claim available in the persistent phone disclosure", async () => {
+    await mount({ info: MOCK_INFO });
+    const banner = screen.getByTestId("release-banner");
+    expect(banner.tagName).toBe("DETAILS");
+    expect(banner).not.toHaveAttribute("open");
+    expect(banner).toHaveTextContent("Simulated lab (no real tenant)");
+    expect(banner).toHaveTextContent("Mock: this lab simulates every run record.");
+    expect(banner).not.toHaveTextContent("The run and its per-layer records are simulated in this lab");
+    expect(banner).not.toHaveTextContent("Mode:");
+    fireEvent.click(banner.querySelector("summary"));
+    expect(banner).toHaveAttribute("open");
+    expect(banner).toHaveTextContent("Simulated lab (no real tenant)");
+    expect(banner).not.toHaveTextContent("Mode:");
+  });
+
   it("is in the header on every page, with the server's mode pressed", async () => {
     await mount({ info: MOCK_INFO });
     for (const name of ["Stories", "Limits", "Run"]) {
@@ -41,7 +55,8 @@ describe("rule 19: the Mock/Real toggle", () => {
   it("shows Real pressed when the server defaults to Real (it is configured)", async () => {
     await mount({ info: REAL_INFO });
     await waitFor(() => expect(modeValue()).toBe("Real"));
-    expect(screen.getByTestId("release-banner")).toHaveTextContent(/Mode: Real/);
+    expect(screen.getByTestId("release-banner")).toHaveTextContent("Real: calls go to your configured gateway; each record says what it returned.");
+    expect(screen.getByTestId("release-banner")).not.toHaveTextContent("Mode:");
   });
 
   it("keeps Console/Details navigation available after the real header Reset", async () => {
@@ -55,6 +70,41 @@ describe("rule 19: the Mock/Real toggle", () => {
     fireEvent.click(screen.getByRole("button", { name: "Console view" }));
     expect(screen.getByRole("button", { name: "Show details" })).toBeInTheDocument();
   });
+
+  it("the real header Reset cancels a pending Real confirmation without sending it", async () => {
+    await mount({ info: REAL_INFO, gateway: false, "GET /api/gateway/real": () => ({ available: true, apps: ["limited"], callers: [{ id: "traveller" }] }) });
+    await waitFor(() => expect(modeValue()).toBe("Real"));
+    await waitFor(() => expect(sent("GET /api/gateway/real")).toHaveLength(1));
+    await act(async () => { fireEvent.click(screen.getByTestId("mode-modal-ok")); });
+    await waitFor(() => expect(screen.queryByTestId("mode-modal")).toBeNull());
+    await act(async () => { fireEvent.change(screen.getByRole("combobox", { name: "Category" }), { target: { value: "Change a booking" } }); });
+    await act(async () => { fireEvent.click(screen.getByTestId("console-prompt-book")); });
+    await act(async () => { fireEvent.click(screen.getByTestId("composer-send")); });
+    await screen.findByRole("dialog", { name: "Confirm the Real tools/call" });
+    expect(sent("POST /api/gateway/real/call")).toHaveLength(0);
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    // jsdom has no inert click exclusion, but the modal's capture blocks this header.
+    // The bridge is the top/menu Reset signal; Playwright covers its pointer fallback.
+    act(() => { window.dispatchEvent(new CustomEvent("lab:top-menu-reset")); });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Confirm the Real tools/call" })).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue(""));
+    await act(async () => {});
+    expect(sent("POST /api/gateway/real/call")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Show details" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    await waitFor(() => expect(screen.getByTestId("agent-status")).toHaveTextContent("Ready"));
+    expect(screen.getByTestId("ro-empty")).toHaveTextContent("Nothing has run yet");
+    expect(screen.getAllByTestId("agent-run")).toHaveLength(1);
+    expect(document.querySelector(".ca-agent-host .ca-agent-host")).toBeNull();
+    fireEvent.click(screen.getByTestId("reset"));
+    expect(screen.queryByRole("dialog", { name: "Confirm the Real tools/call" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Console view" }));
+    expect(screen.getByTestId("composer-input")).toHaveValue("");
+    expect(sent("POST /api/gateway/real/call")).toHaveLength(0);
+  });
+
+  // The non-inert test DOM blocks the header under confirmation. The browser matrix
+  // verifies that containment and drives the same window Reset bridge as TopMenu.
 
   it("Skip to content focuses the agent wrapper on Console and main on another page", async () => {
     await mount({ info: MOCK_INFO });
@@ -73,7 +123,8 @@ describe("rule 19: the Mock/Real toggle", () => {
     await waitFor(() => expect(sent("POST /api/mode").length).toBe(1));
     expect(sent("POST /api/mode")[0].body).toEqual({ source: "real" });
     await waitFor(() => expect(modeValue()).toBe("Real"));
-    expect(screen.getByTestId("release-banner")).toHaveTextContent(/Mode: Real/);
+    expect(screen.getByTestId("release-banner")).toHaveTextContent("Real: calls go to your configured gateway; each record says what it returned.");
+    expect(screen.getByTestId("release-banner")).not.toHaveTextContent("Mode:");
     setMode("mock");
     await waitFor(() => expect(sent("POST /api/mode").length).toBe(2));
     expect(sent("POST /api/mode")[1].body).toEqual({ source: "mock" });
@@ -111,14 +162,18 @@ describe("shell bar (STANDALONE-UI-PATTERNS sections 1 and 2)", () => {
     await mount({ info: MOCK_INFO, modeReply: REAL_INFO });
     const bar = document.querySelector("header.shell-bar");
     expect(bar).not.toBeNull();
-    expect(bar.querySelector(".shell-brand h1")).toHaveTextContent("Larkspur Air observability run lab");
+    expect(bar.querySelector(".shell-brand h1")).toHaveTextContent("Ping Air observability run lab");
     expect(screen.getByTestId("mode-badge")).toHaveTextContent("Mock");
     expect(bar.querySelector('.shell-nav a[aria-current="page"]')).toHaveTextContent("Agent run");
     expect(bar.querySelector("[data-testid=top-menu]")).toHaveClass("shell-right");
-    // The Console owns the agent page's main landmark, mounted through its persistent agent host.
+    // The single persistent layout is attached to Console's AgentSlot inside
+    // its main landmark; only the Details view owns no additional layout.
     await waitFor(() => expect(document.getElementById("agent-page")?.contains(document.getElementById("main"))).toBe(true));
     const main = document.getElementById("main");
     expect(main.firstElementChild).toHaveClass("console-intro");
+    expect(screen.getAllByTestId("agent-run")).toHaveLength(1);
+    expect(main.querySelector('[data-testid="agent-run"]')).not.toBeNull();
+    expect(main.querySelector('[data-testid="agent-run"] [data-testid="agent-run"]')).toBeNull();
     expect(document.getElementById("agent-page").firstElementChild).toBe(screen.getByTestId("release-banner"));
     fireEvent.click(screen.getByRole("link", { name: "Limits" }));
     const limitsMain = screen.getByRole("main");

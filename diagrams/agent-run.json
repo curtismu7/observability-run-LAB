@@ -1,8 +1,8 @@
 {
   "schema": "diagram-studio/1",
   "id": "agent-run",
-  "title": "Larkspur Air agent request flow",
-  "lede": "The traveller's request goes to this lab's agent, then to the gateway named by the lab's mode. Only the gateway reply and the agent's derived answer are evidence; no actor or token is invented.",
+  "title": "Ping Air agent request flow",
+  "lede": "The traveller's request goes to this lab's agent, then to the gateway named by the lab's mode. A successful answer returns agent to browser; a refusal retains gateway to agent provenance. Only reported evidence appears.",
   "groups": {
     "caller": { "label": "Traveller", "color": "dark" },
     "agent": { "label": "Agent", "color": "red" },
@@ -16,11 +16,12 @@
   "edges": [
     { "id": "h1", "source": "browser", "target": "agent" },
     { "id": "h2", "source": "agent", "target": "gateway" },
-    { "id": "h3", "source": "gateway", "target": "agent" }
+    { "id": "h4", "source": "agent", "target": "browser" },
+    { "id": "refusal-answer", "source": "gateway", "target": "agent" }
   ],
   "steps": [
     { "title": "Ask", "what": "The traveller types a request or picks a preset; only supported use cases start a run.", "edges": [0] },
     { "title": "Check", "what": "The agent asks the selected gateway to handle that use case's tool call.", "edges": [1] },
-    { "title": "Answer", "what": "The answer is derived from the run's reported hops, including a refusal.", "edges": [2] }
+    { "title": "Answer", "what": "A successful answer returns to the traveller; a refused request returns the gateway's refusal to the agent.", "edges": [2, 3] }
   ]
 }

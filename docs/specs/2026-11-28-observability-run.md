@@ -3,7 +3,7 @@
 **Status:** draft → agreed when owner approves   **Owner:** cmuir
 
 ## Goal
-A standalone Demo-tier lab, airline-themed (Larkspur Air persona, no real tenants), with one job: you run an agent (type a traveller request or pick a chip) and see **what each layer logged for that run** — agent, gateway, authorize, resource — in one honest pane. It is the observability-focused companion to appfire-agent-governance-LAB, stripped to "run → see the logs".
+A standalone Demo-tier lab, airline-themed (Ping Air persona, no real tenants), with one job: you run an agent (type a traveller request or pick a chip, then Send) and see **what each layer logged for that run** — agent, gateway, authorize, resource — in one honest pane. It is the observability-focused companion to appfire-agent-governance-LAB, stripped to "run → see the logs".
 
 ## Shape
 - New repo `curtismu7/observability-run-LAB`, Demo tier, port **7848**, Mock + Real.

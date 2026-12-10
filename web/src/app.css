@@ -45,7 +45,22 @@ html { font-size: var(--fs, 16px); }
 .shell-nav a[aria-current="page"] { background: color-mix(in srgb, var(--on-box) 10%, transparent); color: var(--on-box); font-weight: var(--w-bold, 700); box-shadow: inset 0 -3px 0 var(--on-box-line, #fca5a5); }
 .shell-bar .shell-right { margin-left: auto; } /* TopMenu renders .top-menu.shell-right; its own layout stays */
 .shell-bar { box-shadow: inset 0 -1px 0 var(--shell-edge, transparent); }
-@media (max-width: 600px) { .shell-bar { padding: 0.6rem 16px; } .shell-nav { order: 3; flex-basis: 100%; flex-wrap: wrap; } }
+@media (max-width: 600px) {
+  .shell-bar { padding: 0.35rem 16px; gap: 0.35rem 0.75rem; }
+  .shell-brand { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .shell-brand h1 { overflow-wrap: normal; }
+  .shell-nav { order: 3; flex-basis: 100%; flex-wrap: nowrap; gap: 0; }
+  .shell-nav a { padding: 0.2rem 0.5rem; }
+  /* The Console needs its composer in the first phone viewport. Keep every
+     TopMenu control: mode + Shelf, then destinations + the existing Menu sheet. */
+  .shell-bar .top-menu, .shell-bar .top-menu__row { width: 100%; padding-left: 0; }
+  .shell-bar .top-menu__row { display: flex; flex-wrap: wrap; gap: 0.35rem 0.5rem; }
+  .shell-bar .top-menu__row > .seg { order: 1; margin-bottom: 0; }
+  .shell-bar .shelf-link { order: 2; margin-right: auto; }
+  .shell-bar .top-menu__extra { order: 3; margin-left: auto; }
+  .shell-bar .top-menu__row > .shell__menu { order: 4; }
+  .shell-bar .top-menu__extra > .tbtn { padding-inline: 0.5rem; }
+}
 
 .seg { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 0.5rem; }
 textarea { width: 100%; font-family: var(--font-mono); font-size: 0.85rem; font-weight: 400; }

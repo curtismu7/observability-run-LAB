@@ -415,6 +415,25 @@ describe("AgentColumn, kit round 6", () => {
     rerender(<AgentColumn agent={agent} turns={[turn]} live={{ playing: false }} />);
     expect(screen.getByTestId("turn-answer-text")).toHaveTextContent("economy instead of business");
   });
+  test("a completed reveal clears the pending turn's working flag, but a paused one stays working", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={[{ ...turn, text: undefined, working: true }]} live={{ playing: true, total: 4 }} composer={{ kind: "chat", value: "go", onChange() {}, onSubmit() {} }} />);
+    expect(screen.getByTestId("composer-send")).toHaveAttribute("aria-disabled", "true");
+    rerender(<AgentColumn agent={agent} turns={[{ ...turn, text: "done", working: true }]} live={{ playing: false, done: true, total: 4 }} composer={{ kind: "chat", value: "go", onChange() {}, onSubmit() {} }} />);
+    expect(screen.getByTestId("composer-send")).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByTestId("turn-answer-text")).toHaveTextContent("done");
+    rerender(<AgentColumn agent={agent} turns={[{ ...turn, working: true }]} live={{ playing: false, held: true, total: 4 }} composer={{ kind: "chat", value: "go", onChange() {}, onSubmit() {} }} />);
+    expect(screen.getByTestId("composer-send")).toHaveAttribute("aria-disabled", "true");
+  });
+  test("Details has no live prop: ConsoleViews supplies its reveal clock to the moved column", () => {
+    render(<ConsumerViewContext.Provider value={{ live: { playing: false, done: true, total: 4 } }}><AgentColumn agent={agent} turns={[{ ...turn, working: true }]} composer={{ kind: "chat", value: "go", onChange() {}, onSubmit() {} }} /></ConsumerViewContext.Provider>);
+    expect(screen.getByTestId("turn-answer-text")).toBeInTheDocument();
+    expect(screen.getByTestId("composer-send")).not.toHaveAttribute("aria-disabled");
+  });
+  test("a listed-call stop releases the initial working turn without turning its error into a run", () => {
+    render(<ConsumerViewContext.Provider value={{ stop: { message: "not sent" } }}><AgentColumn agent={agent} turns={[{ ...turn, working: true, outcome: "ERROR", text: "not sent" }]} live={{ playing: false, total: 4 }} composer={{ kind: "chat", value: "go", onChange() {}, onSubmit() {} }} /></ConsumerViewContext.Provider>);
+    expect(screen.getByTestId("turn-answer-text")).toHaveTextContent("not sent");
+    expect(screen.getByTestId("composer-send")).not.toHaveAttribute("aria-disabled");
+  });
   test("renderTurn gets { showSteps, thinking, stepsNode, mark } and computes none of them", () => {
     const seen = [];
     const renderTurn = (t, o) => { seen.push(o); return <li key={t.id} data-testid="own">{o.mark}{o.stepsNode}{o.thinking ? "…" : t.text}</li>; };

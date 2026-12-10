@@ -1,10 +1,10 @@
-# Larkspur Air observability run LAB
+# Ping Air observability run LAB
 
 Tier: Demo
 
 Repo: https://github.com/curtismu7/observability-run-LAB
 
-One page, one job: you run an agent (type a traveller request or pick a chip) and see **what each layer logged for that run** — agent, gateway, authorize, resource — in one honest pane. Airline-themed (the lab's own invented Larkspur Air persona, no real tenants).
+One page, one job: you run an agent (type a traveller request or pick a chip) and see **what each layer logged for that run** — agent, gateway, authorize, resource — in one honest pane. Airline-themed (the lab's own invented Ping Air persona, no real tenants).
 
 - **Mock** simulates the agent run in this process (nothing leaves your computer). The lab's own simulation computes each layer's log lines, decisions and tokens, every row labelled simulated.
 - **Real** (header toggle) asks the gateway named in your `OBSRUN_*` settings. Not configured: the button says how to configure it and the server answers 409 — never a fake success.

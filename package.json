@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Larkspur Air observability run lab: see how an MCP aggregate lists only the tools each caller may use, and refuses the rest by name. Mock simulates it; Real measures your own gateway.",
+  "description": "Ping Air observability run lab: see how an MCP aggregate lists only the tools each caller may use, and refuses the rest by name. Mock simulates it; Real measures your own gateway.",
   "license": "MIT",
   "workspaces": [
     "server",
@@ -14,7 +14,7 @@
   },
   "scripts": {
     "start": "npm start -w server",
-    "test": "npm test -w server && npm test -w web && node --test scripts/check-forbidden-strings.test.mjs scripts/gateway-trace.test.mjs scripts/run-observability.pin.test.mjs scripts/story.pin.test.mjs",
+    "test": "npm test -w server && npm test -w web && node --test scripts/agent-run.pin.test.mjs scripts/check-forbidden-strings.test.mjs scripts/gateway-trace.test.mjs scripts/run-observability.pin.test.mjs scripts/story.pin.test.mjs",
     "build": "npm run build -w web",
     "doctor": "node scripts/doctor.mjs",
     "prepare": "git config core.hooksPath .githooks || true",

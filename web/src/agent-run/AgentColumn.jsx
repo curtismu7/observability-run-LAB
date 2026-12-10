@@ -568,6 +568,14 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
   const startOverFn = foldContext.onStartOver !== undefined ? foldContext.onStartOver : ownStartOver;
   const denyHeldFn = foldContext.denyHeld !== undefined ? foldContext.denyHeld : ownDenyHeld;
   const heldAtName = foldContext.heldAt ?? ownHeldAt;
+  // One owned run timeline survives Console <-> Details. The context is optional for
+  // consumers that do not use ConsoleViews; an explicit AgentRunTab clock then prevails.
+  const effectiveLive = live ?? cv?.live;
+  const effectiveTurns = useMemo(() => {
+    const active = turns.findLastIndex((turn) => turn?.working);
+    return turns.map((turn, index) => index === active && effectiveLive && (cv?.stop || (!effectiveLive.playing && !effectiveLive.held))
+      ? { ...turn, working: false } : turn);
+  }, [turns, effectiveLive, cv?.stop]);
   const modalWhy = (inWindow && pl?.modalReason) || "";
   const soWhy = typeof startOverFn !== "function" ? "Start over is not available in this lab. Use Reset the lab in the header."
     : modalWhy; // Top Menu Reset also clears an unsent draft before the first turn.
@@ -632,7 +640,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
 
   const start = starter && !turns.length;
   const used = historyOf(composer, turns);
-  const promptsBusy = (composer && composer.kind !== "run" ? busyOf(composer, turns) || Boolean(beat) : Boolean(beat)) || Boolean(modalWhy);
+  const promptsBusy = (composer && composer.kind !== "run" ? busyOf(composer, effectiveTurns) || Boolean(beat) : Boolean(beat)) || Boolean(modalWhy);
   const place = pl?.place || "dock";
   const rect = floating ? pl.rect : null;
   const tool = (testId, label, icon, onClick) => (
@@ -644,7 +652,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
       data-place={pl ? place : undefined} style={rect ? { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` } : undefined}>
       <header className="agentcol__head" data-testid="agent-head" onPointerDown={pl ? (e) => pl.headerDown(e) : undefined}
         onDoubleClick={floating ? (e) => { if (!e.target.closest?.("button, a, input, select, label")) pl.dock(); } : undefined}>
-        <Mark working={busyOf(composer, turns) || Boolean(live?.playing)} />
+        <Mark working={busyOf(composer, effectiveTurns) || Boolean(effectiveLive?.playing)} />
         <p className="agentcol__who"><b>{agent.name || "agent"}</b>{agent.actingFor ? <> acting for {agent.actingFor}</> : null}</p>
         {!consumer && pl?.view !== "console" && <Tag state={state} testId="agent-status">{label}</Tag>}
         {pl && pl.detailsView && place === "dock" && pl.wide && (
@@ -689,10 +697,10 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
             ) : starter
           ) : (
             <ol className="turns" aria-label="Conversation" aria-live="polite" aria-relevant="additions" data-testid="turns">
-              {turns.map((t, index) => {
-                // Kit round 6 (item 11): the column owns the working state. The newest turn works while its run is pending or still being revealed.
-                const newest = index === turns.length - 1;
-                const thinking = Boolean(t && t.working) || (newest && Boolean(live?.playing));
+              {effectiveTurns.map((t, index) => {
+                // The supplied run clock, not an old turn flag, decides when reveal settles.
+                const newest = index === effectiveTurns.length - 1;
+                const thinking = Boolean(t && t.working) || (newest && Boolean(effectiveLive?.playing));
                 if (!renderTurn) return <DefaultTurn key={t.id} t={t} newest={newest} showSteps={showSteps} thinking={thinking} consumer={consumer} />;
                 return renderTurn(t, { showSteps, thinking, stepsNode: stepsNodeOf(t.steps, showSteps, consumer), mark: <Mark working={thinking} />, consumer });
               })}
@@ -711,7 +719,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
         {panel && <div className="agentcol__panel" data-testid="agent-panel-slot">{panel}</div>}
         {foot ? <div className="agentcol__foot">{foot}</div> : chips && chips.items.length > 0 && <Chips chips={chips} used={used} busy={promptsBusy} focusInput={composer && composer.kind !== "run" ? focusInput : null} />}
         {picker && <Picker picker={picker} used={used} busy={promptsBusy} focusInput={composer && composer.kind !== "run" ? focusInput : null} fillInput={fillInput} />}
-        {composer && <div className="agentcol__compose"><Composer composer={{ ...composer, pickerRef: fillPicker }} turns={turns} inputRef={inputRef} beatOpen={Boolean(beat)} blockedReason={modalWhy} /></div>}
+        {composer && <div className="agentcol__compose"><Composer composer={{ ...composer, pickerRef: fillPicker }} turns={effectiveTurns} inputRef={inputRef} beatOpen={Boolean(beat)} blockedReason={modalWhy} /></div>}
       </div>
     </section>
   );

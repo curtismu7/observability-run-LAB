@@ -1,16 +1,16 @@
 {
   "id": "airlines",
   "displayName": "Airline",
-  "tagline": "Larkspur Air, the lab's invented airline, connecting an agent to traveller and operations tools",
+  "tagline": "Ping Air, the lab's invented airline, connecting an agent to traveller and operations tools",
   "vocab": {
-    "server": "Larkspur Air's traveller-care MCP server",
+    "server": "Ping Air's traveller-care MCP server",
     "serverShort": "the traveller-care server",
     "benignTool": "a flight-status lookup",
     "sensitiveTool": "a seat-change or paid-booking tool",
-    "team": "Larkspur Air's agent platform team"
+    "team": "Ping Air's agent platform team"
   },
   "cast": {
-    "ada": { "name": "Marlow", "role": "Traveller-care agent owner at Larkspur Air who runs the agent" },
-    "sam": { "name": "Senna", "role": "Platform security reviewer at Larkspur Air" }
+    "ada": { "name": "Marlow", "role": "Traveller-care agent owner at Ping Air who runs the agent" },
+    "sam": { "name": "Senna", "role": "Platform security reviewer at Ping Air" }
   }
 }

@@ -17,7 +17,7 @@ import { CustomerProvider, useCustomer } from "./customer/CustomerConfig.jsx";
 import { PresentBar, PresentProvider, usePresent } from "./present/PresentMode.jsx";
 
 const MODE_LINES = {
-  mock: "Everything on this page is simulated: the Larkspur Air run, its per-layer log lines, decisions and tokens are computed by this app's mock in this process. No tenant, no network, no credentials. Real asks the gateway named in the OBSRUN_GW_* settings, owner-run.",
+  mock: "Everything on this page is simulated: the Ping Air run, its per-layer log lines, decisions and tokens are computed by this app's mock in this process. No tenant, no network, no credentials. Real asks the gateway named in the OBSRUN_GW_* settings, owner-run.",
   real: "Calls go to the gateway set by OBSRUN_GW_URL with your agent keys; the listing, the refusal words and the per-layer record are what it returns. The callers, the airline words and the run-observability pane are still this lab's; layers the gateway does not report are labelled, never invented.",
 };
 
@@ -56,7 +56,7 @@ function Shell() {
     store.write("observability-run.font", fontStep);
   }, [fontStep]);
   useEffect(() => { window.location.hash = page; }, [page]);
-  useEffect(() => { document.title = `${PAGES.find(([id]) => id === page)?.[1] || "Observability run"} · Larkspur Air observability run lab`; }, [page]);
+  useEffect(() => { document.title = `${PAGES.find(([id]) => id === page)?.[1] || "Observability run"} · Ping Air observability run lab`; }, [page]);
 
   const source = modeInfo?.source || "mock";
   const onConsoleViewChange = useCallback((view, extra) => { setConsoleControls(extra); }, []);
@@ -71,8 +71,8 @@ function Shell() {
       <a className="skip" href={page === "agent" ? "#agent-page" : "#main"} onClick={(e) => { e.preventDefault(); document.getElementById(page === "agent" ? "agent-page" : "main")?.focus(); }}>Skip to content</a>
       <header className="shell-bar">
         <span className="shell-brand">
-          <span className="shell-logo" aria-hidden="true">LA</span>
-          <h1>{customer.name ? `${customer.name} observability run lab` : "Larkspur Air observability run lab"}</h1>
+          <span className="shell-logo" aria-hidden="true">PA</span>
+          <h1>{customer.name ? `${customer.name} observability run lab` : "Ping Air observability run lab"}</h1>
           <span className={`shell-badge${source === "real" ? " shell-badge--real" : ""}`} data-testid="mode-badge">{source === "real" ? "Real" : "Mock"}</span>
         </span>
         <nav className="shell-nav" aria-label="Pages">
