@@ -573,6 +573,21 @@ test('the row time is the time of the reply, not of the session close that follo
   }, { runLog, gw: (gw) => { gw.deleteDelay = 700; } });
 });
 
+test('the tools/call row time is the time of its reply, not of the session close that follows it', T, async () => {
+  const { lines, runLog } = capture();
+  await withGateway(async (app) => {
+    const t0 = Date.now();
+    const r = await rcall(app);
+    const total = Date.now() - t0;
+    const at = Date.parse(lines.at(-1).split(' ')[0]);
+    assert.ok(total >= 1400, `both session closes took their 700 ms (${total})`);
+    assert.ok(total - (at - t0) >= 690, `the call close began ${total - (at - t0)} ms after the call reply, not before it`);
+    const rec = (await record(app, r.json.run.id)).json.record;
+    assert.equal(rows(rec).at(-1).origin, 'response');
+    assert.equal(Date.parse(rows(rec).at(-1).at), at);
+  }, { runLog, gw: (gw) => { gw.deleteDelay = 700; } });
+});
+
 test('how each kind of reply is read: only a 403 is refused, a usable 200 allowed, a 401, a JSON-RPC error, an isError reply, an unparsed body or another status information', T, async () => {
   const cases = [
     ['list', status(401), 'info', /HTTP 401 while the lab was opening or making tools\/list: it did not accept the agent key/],

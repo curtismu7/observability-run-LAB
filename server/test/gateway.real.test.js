@@ -120,8 +120,9 @@ test('call: only the confirmed export name is sent and its refusal comes back sc
       const blocked = await app.call('POST', '/api/gateway/real/call', { app: 'limited', caller: 'traveller', tool, confirm: true });
       assert.equal(blocked.status, 400);
       assert.equal(blocked.json.error, 'tool_not_allowed');
+      assert.equal(blocked.json.run, null, 'an unsupported tool begins no run');
     }
-    assert.ok(!stub.seen.some((s) => s.method === 'tools/call'), 'an arbitrary hidden name reached the gateway');
+    assert.equal(stub.seen.length, 0, 'an unsupported tool sends no initialize, listing or gateway traffic at all');
     const r = noKeys(await app.call('POST', '/api/gateway/real/call', { app: 'limited', caller: 'traveller', tool: EXPORT, confirm: true }));
     assert.equal(r.status, 200);
     assert.equal(r.json.ok, false);
