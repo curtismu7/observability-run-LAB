@@ -3262,12 +3262,14 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(order).toHaveClass("console-prompt--used");
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     const selected = css.match(/\.console-prompt\[aria-pressed="true"\] \{([^}]+)\}/)?.[1] || "";
-    const selectedBusy = css.match(/\.console-prompt\[aria-disabled="true"\]\[aria-pressed="true"\] \{([^}]+)\}/)?.[1] || "";
-    for (const declarations of [selected, selectedBusy]) {
+    const selectedHover = css.match(/\.console-prompt\[aria-pressed="true"\]:hover \{([^}]+)\}/)?.[1] || "";
+    const selectedBusy = [...css.matchAll(/\.console-prompt\[aria-disabled="true"\]\[aria-pressed="true"\] \{([^}]+)\}/g)].map((match) => match[1]).join(" ");
+    for (const declarations of [selected, selectedHover, selectedBusy]) {
       expect(declarations).toContain("background: var(--selected-prompt-bg)");
       expect(declarations).toContain("border-color: var(--selected-prompt-border)");
       expect(declarations).toContain("color: var(--console-text)");
       expect(declarations).toContain("box-shadow: inset 0 -3px 0 var(--accent-line)");
+      expect(declarations).toContain("border-left-width: 4px");
       expect(declarations).toContain("font-weight: var(--w-bold)");
       expect(declarations).not.toContain("var(--console-primary-soft)");
     }
