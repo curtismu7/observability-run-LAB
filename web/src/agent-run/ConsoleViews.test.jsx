@@ -3274,8 +3274,10 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
       expect(declarations).not.toContain("var(--console-primary-soft)");
     }
     const sheet = readFileSync(join(process.cwd(), "src/standalone-ui.css"), "utf8");
-    expect(sheet).toContain("--selected-prompt-bg: var(--info-bg)");
-    expect(sheet).toContain("--selected-prompt-border: var(--status-info)");
+    expect(sheet).not.toContain("--selected-prompt-bg: var(--info-bg)");
+    expect(sheet).not.toContain("--selected-prompt-border: var(--status-info)");
+    expect(css).toContain("--selected-prompt-bg: var(--info-bg)");
+    expect(css).toContain("--selected-prompt-border: var(--status-info)");
     f.result.rerender(<ConsoleViews {...f} />);
     fireEvent.click(order);
 

@@ -1,6 +1,14 @@
 /* Console-only look, criterion 29.9 and docs/specs/2026-12-08-console-workflow.md. Details is unchanged. */
 /* Details and Classic: the wrapper keeps the one mounted agent, and must not become the flex item in .work. */
 .console-agent--standard { display: contents; }
+/* Console owns these semantic aliases in all three palettes. Global standalone-ui.css
+   stays on its existing version, so the fleet's previous-sheet grace is unchanged.
+   Root declarations preserve the former computed theme after system-dark overrides;
+   the component fallback is for consumer/unit fixtures without the shared root sheet. */
+:root, :root[data-theme="dark"], .console-view {
+  --selected-prompt-bg: var(--info-bg);
+  --selected-prompt-border: var(--status-info);
+}
 /* The external shell owns and renders the destination switches; no hidden duplicate controls. */
 /* The persistent Console wrapper joins the Chat column's flex chain, allowing
    Conversation to grow between the heading and the composer's bottom dock. */
