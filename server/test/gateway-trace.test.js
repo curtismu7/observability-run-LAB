@@ -143,7 +143,7 @@ async function startStub() {
       const app = req.url.split('/')[1];
       if (req.method === 'DELETE') { seen.push({ app, method: 'DELETE' }); res.writeHead(200).end(); return; }
       const msg = JSON.parse(body || '{}');
-      seen.push({ app, method: msg.method, auth: req.headers.authorization });
+      seen.push({ app, method: msg.method, name: msg.params?.name, auth: req.headers.authorization });
       const reply = (o, headers = {}) => {
         const json = JSON.stringify({ jsonrpc: '2.0', id: msg.id, ...o });
         if (app === 'stream') { res.writeHead(200, { 'content-type': 'text/event-stream', 'mcp-session-id': SESSION, ...headers }); res.end(`event: message\ndata: ${json}\n\n`); return; }
@@ -198,15 +198,16 @@ test('real tools/list: the exact request and reply, the key only as its length, 
   });
 });
 
-test('real tools/call of a hidden name: the refusal is a JSON-RPC error, observed, and the key the gateway echoed is scrubbed from the trace', T, async () => {
-  await withReal(async (app) => {
-    const r = noSecrets(await app.call('POST', '/api/gateway/real/call', { app: 'limited', caller: 'traveller', tool: 'flights__export', confirm: true }));
+test('real confirmed export tools/call: the refusal is a JSON-RPC error, observed, and the key the gateway echoed is scrubbed from the trace', T, async () => {
+  await withReal(async (app, stub) => {
+    const r = noSecrets(await app.call('POST', '/api/gateway/real/call', { app: 'limited', caller: 'traveller', tool: 'flights__export_all_bookings', confirm: true }));
     const t = realChecks(r.json.trace);
     assert.equal(t.request.body.method, 'tools/call');
-    assert.deepEqual(t.request.body.params, { name: 'flights__export', arguments: {} });
+    assert.deepEqual(t.request.body.params, { name: 'flights__export_all_bookings', arguments: {} });
     assert.match(t.response.body.error.message, /\[redacted\]/);
     assert.deepEqual(ids(t), ['authenticated:pass', 'result:fail']);
     assert.equal(t.decisions[1].basis, 'observed');
+    assert.deepEqual(stub.seen.filter((s) => s.method === 'tools/call').map((s) => s.name), ['flights__export_all_bookings']);
     // the listing that decided the call was a real call too, so it is shown too
     const before = realChecks(r.json.listTrace);
     assert.equal(before.request.body.method, 'tools/list');
@@ -260,12 +261,15 @@ test('real, gateway not reachable: a trace with the request and no response, obs
   } finally { await app.close(); }
 });
 
-test('a listed tool is still never sent, and the 409 carries the listing that decided it', T, async () => {
+test('a listed tool outside the export-only Console is rejected locally: no listing, call or invented run evidence', T, async () => {
   await withReal(async (app, stub) => {
-    const r = noSecrets(await app.call('POST', '/api/gateway/real/call', { app: 'full', caller: 'traveller', tool: 'flights__find', confirm: true }));
-    assert.equal(r.status, 409);
-    assert.equal(r.json.error, 'listed_tool');
-    realChecks(r.json.listTrace);
+    for (const tool of ['flights__find', 'arbitrary__hidden_action']) {
+      const r = noSecrets(await app.call('POST', '/api/gateway/real/call', { app: 'full', caller: 'traveller', tool, confirm: true }));
+      assert.equal(r.status, 400);
+      assert.equal(r.json.error, 'tool_not_allowed');
+      assert.equal(r.json.run, null);
+      assert.equal(r.json.hops, undefined);
+    }
     assert.ok(!stub.seen.some((s) => s.method === 'tools/call'));
   });
 });

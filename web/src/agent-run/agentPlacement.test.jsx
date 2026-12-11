@@ -17,10 +17,12 @@ describe("width limits", () => {
     expect(clampWidth(760, 1600)).toBe(760);
     expect(clampWidth(100, 1600)).toBe(MIN_W);
   });
-  test("the default is the shared clamp(340px, 30vw, 460px)", () => {
-    expect(defaultWidth(1600)).toBe(460);
-    expect(defaultWidth(1280)).toBe(384);
-    expect(defaultWidth(900)).toBe(340);
+  test("the default gives Agent one third of the usable two-column width, clamped to the shared limits", () => {
+    expect(defaultWidth(1468)).toBe(485);
+    expect(defaultWidth(1268)).toBe(419);
+    expect(defaultWidth(1468, 12)).toBe(485);
+    expect(defaultWidth(2284, 16)).toBe(756);
+    expect(defaultWidth(820, 24)).toBe(320); // the narrow-desktop exception
   });
 });
 

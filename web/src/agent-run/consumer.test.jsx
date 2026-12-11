@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@te
 import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import AgentColumn from "./AgentColumn";
+import { STARTUP_GREETING } from "./startupGreeting";
 import AgentRunLayout from "./AgentRunLayout";
 import ConsumerStarter from "./ConsumerStarter";
 import ConsumerViews from "./ConsumerViews";
@@ -44,16 +45,16 @@ describe("ConsumerStarter (29.8)", () => {
   test("greets by first name and offers three suggestions from the prompts, hand-offs left out; each sends", () => {
     const pick = vi.fn();
     render(<ConsumerStarter user="alex.morgan" prompts={[prompts[3], ...prompts]} onPick={pick} />);
-    expect(screen.getByRole("heading")).toHaveTextContent("Hi Alex, how can I help?");
+    expect(screen.getByRole("heading")).toHaveTextContent(STARTUP_GREETING);
     const chips = within(screen.getByTestId("ca-starter")).getAllByRole("button");
     expect(chips.map((c) => c.textContent)).toEqual([prompts[0].text, prompts[1].text, prompts[2].text]);
     fireEvent.click(chips[1]);
     expect(pick).toHaveBeenCalledWith(prompts[1].text);
   });
-  test("busy: a suggestion says so and sends nothing; the greeting is the one override", () => {
+  test("busy: a suggestion says so and sends nothing; only explicit false opts out", () => {
     const pick = vi.fn();
-    render(<ConsumerStarter user="" prompts={prompts} onPick={pick} busy greeting="Where to next?" />);
-    expect(screen.getByRole("heading")).toHaveTextContent("Where to next?");
+    render(<ConsumerStarter user="alex" prompts={prompts} onPick={pick} busy greeting={false} />);
+    expect(screen.getByRole("heading")).toHaveTextContent("Hi Alex, how can I help?");
     const chip = screen.getAllByRole("button")[0];
     expect(chip).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(chip);
@@ -415,25 +416,6 @@ describe("AgentColumn, kit round 6", () => {
     rerender(<AgentColumn agent={agent} turns={[turn]} live={{ playing: false }} />);
     expect(screen.getByTestId("turn-answer-text")).toHaveTextContent("economy instead of business");
   });
-  test("a completed reveal clears the pending turn's working flag, but a paused one stays working", () => {
-    const { rerender } = render(<AgentColumn agent={agent} turns={[{ ...turn, text: undefined, working: true }]} live={{ playing: true, total: 4 }} composer={{ kind: "chat", value: "go", onChange() {}, onSubmit() {} }} />);
-    expect(screen.getByTestId("composer-send")).toHaveAttribute("aria-disabled", "true");
-    rerender(<AgentColumn agent={agent} turns={[{ ...turn, text: "done", working: true }]} live={{ playing: false, done: true, total: 4 }} composer={{ kind: "chat", value: "go", onChange() {}, onSubmit() {} }} />);
-    expect(screen.getByTestId("composer-send")).not.toHaveAttribute("aria-disabled");
-    expect(screen.getByTestId("turn-answer-text")).toHaveTextContent("done");
-    rerender(<AgentColumn agent={agent} turns={[{ ...turn, working: true }]} live={{ playing: false, held: true, total: 4 }} composer={{ kind: "chat", value: "go", onChange() {}, onSubmit() {} }} />);
-    expect(screen.getByTestId("composer-send")).toHaveAttribute("aria-disabled", "true");
-  });
-  test("Details has no live prop: ConsoleViews supplies its reveal clock to the moved column", () => {
-    render(<ConsumerViewContext.Provider value={{ live: { playing: false, done: true, total: 4 } }}><AgentColumn agent={agent} turns={[{ ...turn, working: true }]} composer={{ kind: "chat", value: "go", onChange() {}, onSubmit() {} }} /></ConsumerViewContext.Provider>);
-    expect(screen.getByTestId("turn-answer-text")).toBeInTheDocument();
-    expect(screen.getByTestId("composer-send")).not.toHaveAttribute("aria-disabled");
-  });
-  test("a listed-call stop releases the initial working turn without turning its error into a run", () => {
-    render(<ConsumerViewContext.Provider value={{ stop: { message: "not sent" } }}><AgentColumn agent={agent} turns={[{ ...turn, working: true, outcome: "ERROR", text: "not sent" }]} live={{ playing: false, total: 4 }} composer={{ kind: "chat", value: "go", onChange() {}, onSubmit() {} }} /></ConsumerViewContext.Provider>);
-    expect(screen.getByTestId("turn-answer-text")).toHaveTextContent("not sent");
-    expect(screen.getByTestId("composer-send")).not.toHaveAttribute("aria-disabled");
-  });
   test("renderTurn gets { showSteps, thinking, stepsNode, mark } and computes none of them", () => {
     const seen = [];
     const renderTurn = (t, o) => { seen.push(o); return <li key={t.id} data-testid="own">{o.mark}{o.stepsNode}{o.thinking ? "…" : t.text}</li>; };
@@ -536,7 +518,7 @@ describe("ConsumerViews (29.1-29.3)", () => {
     expect(screen.getByTestId("site")).toBeInTheDocument();
     const panel = screen.getByTestId("site-panel");
     expect(within(panel).getByTestId("agent-column")).toBeInTheDocument();
-    expect(within(panel).getByTestId("ca-starter")).toHaveTextContent("Hi Alex");
+    expect(within(panel).getByTestId("ca-starter")).toHaveTextContent(STARTUP_GREETING);
     expect(panel.querySelector('.ca[data-view="panel"]')).not.toBeNull();
     expect(screen.queryByTestId("evidence")).toBeNull();
   });

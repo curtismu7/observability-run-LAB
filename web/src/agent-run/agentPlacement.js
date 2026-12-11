@@ -16,8 +16,9 @@ export function widthLimits(workW) {
   return { min: MIN_W, max };
 }
 export const clampWidth = (w, workW) => { const { min, max } = widthLimits(workW); return Math.round(Math.min(max, Math.max(min, w))); };
-// the shared default width: clamp(340px, 30vw, 460px)
-export const defaultWidth = (viewportW) => Math.round(Math.min(460, Math.max(340, 0.3 * (viewportW || 0))));
+// The default Agent : Evidence ratio is 1:2. Use the measured work area, not the viewport (a lab's own padding is not
+// column space). Agent gets one third and the evidence takes the rest; the existing 320px minimum and 760px maximum may break that ratio.
+export const defaultWidth = (workW, gap = 12) => Math.round(Math.min(widthLimits(workW).max, Math.max(MIN_W, (workW - gap) / 3)));
 
 // "Remembered per lab": the lab's id is in every key, because every lab behind the lab-proxy shares one origin. The default is
 // the path's first segment (the lab-proxy prefix, "/poppy-demo/"), so a lab's own client-side routes share one key.

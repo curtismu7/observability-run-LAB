@@ -1,6 +1,6 @@
 /* agent-run: the standard agent-run page (agent column + evidence column). Layout only, tokens only (standalone-ui.css):
    no colour literals, no purple, breakpoints 600px and 900px. Vendored byte-for-byte with agent-run.sha256; never hand-edited. */
-.work { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: flex-start; min-width: 0; }
+.work { --agent-gap: var(--s-3); display: flex; flex-wrap: wrap; gap: var(--agent-gap); align-items: flex-start; min-width: 0; }
 .agentcol__run { width: 100%; min-height: 40px; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .agentcol__who b { color: var(--text); }
@@ -41,7 +41,11 @@
 .turn--note { display: block; font-size: var(--fs-xs); padding: var(--s-1) 0 var(--s-1) var(--s-2h); border-left: 1px solid var(--focus); overflow-wrap: anywhere; }
 
 /* ===== 1 · the agent column (from appfire-agent-governance layout.css) ===== */
+/* Only a real two-column page gets the fixed 1:2 basis; agent-only pages retain their original natural growth. */
 .agentcol { flex: 1 1 clamp(380px, 30vw, 470px); min-width: 0; max-width: 100%; max-height: calc(100dvh - 2 * var(--s-4)); display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+/* The default Agent : Evidence ratio is 1:2. One gap is shared by two columns, so Agent loses one third of it;
+   a long reply cannot grow the basis. Measured or visitor-saved widths still win below. */
+.agent-run--two-column > .agentcol { flex: 0 1 var(--agent-w, clamp(320px, calc((100% - var(--agent-gap, var(--s-3))) / 3), 760px)); }
 .agentcol__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-2h) var(--s-3); border-bottom: 1px solid var(--border); }
 .agentcol__who { margin: 0; flex: 1 1 200px; min-width: 0; font-size: var(--fs-xs); color: var(--text-body); }
 .agentcol__body { position: relative; display: flex; flex-direction: column; flex: 1 0 160px; min-height: 160px; }
@@ -60,8 +64,9 @@
 @media (min-width: 900px) {
   /* D1: one sticky column. Only its transcript scrolls; the approval, Now line and composer stay in its own dock. */
   .agentcol { position: sticky; top: var(--s-4); max-height: calc(100dvh - 2 * var(--s-4)); }
+  .work[data-agent-place="dock"]:not(.console-view) .agentcol:not(.agentcol--folded):not(.agentcol--floating):not(.agentcol--window) { height: min(760px, calc(100dvh - 2 * var(--s-4))); }
   .agentcol__scroll { flex: 1 1 auto; overflow-y: auto; }
-  .agentcol__dock:not([data-flow="console"] *) { z-index: 2; display: flex; flex-direction: column; flex: 0 1 auto; flex-basis: auto; max-height: 50dvh; }
+  .agentcol__dock:not([data-flow="console"] *) { z-index: 2; display: flex; flex-direction: column; flex: 0 1 auto; flex-basis: auto; }
   .agentcol__dock > :not(.sr-only, .agentcol__jump, .agentcol__beat, .agentcol__panel) { flex: none; }
   .agentcol__beat, .agentcol__panel { flex: 0 1 auto; min-height: 0; max-height: calc(100dvh - 16rem); overflow-y: auto; }
   /* a reply or button reached with the keyboard is scrolled clear of the pinned dock */
@@ -286,8 +291,8 @@
   .fullscreen--fixed { padding: var(--s-2); }
 }
 
-/* Below 900px evidence precedes the chat and normal page scrolling holds the complete approval and dock. */
-@media (max-width: 899px) { .agentcol { max-height: none; } .evcol { order: -1; } }
+/* Below 900px current main's chat-first order stays and normal page scrolling holds the complete approval and dock. */
+@media (max-width: 899px) { .agentcol { height: auto; max-height: none; } }
 
 /* Once the chat has turns the prompts wrap naturally; the transcript is the only inner scroller. */
 .agentcol[data-talking] .agentcol__foot { max-height: none; overflow: visible; }
@@ -454,6 +459,11 @@ body.agentcol-resizing { cursor: col-resize; user-select: none; }
 body.agentcol-dragging { user-select: none; }
 .agentcol-split, .agentcol-slot { display: none; }
 @media (min-width: 900px) {
+  .work { flex-wrap: nowrap; }
+  .evcol { flex: 1 1 0; }
+  .agent-run--two-column { flex-wrap: nowrap; }
+  .agent-run--two-column:has(> .agentcol-note) { flex-wrap: wrap; }
+  .agent-run--two-column .evcol { flex: 1 1 0; }
   .agentcol-fold, .agentcol-away { position: sticky; top: var(--s-4); }
   .work[data-agent-place="dock"] .agentcol__head { cursor: grab; touch-action: none; }
   .agentcol__head button { cursor: pointer; }
@@ -465,7 +475,7 @@ body.agentcol-dragging { user-select: none; }
   .agentcol-split:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .work:has(.agentcol--folded) > .agentcol-split { display: none; }
   /* the slot a dragged agent docks into: shown only while it is dragged */
-  .agentcol-slot { position: sticky; top: var(--s-4); display: grid; place-items: center; flex: 0 0 var(--agent-w, clamp(340px, 30vw, 460px)); align-self: flex-start; height: min(70dvh, 720px); padding: var(--s-4); border: 2px dashed var(--border); border-radius: var(--r-md); color: var(--muted); font-size: var(--fs-sm); text-align: center; }
+  .agentcol-slot { position: sticky; top: var(--s-4); display: grid; place-items: center; flex: 0 0 var(--agent-w, clamp(320px, calc((100% - var(--agent-gap, var(--s-3))) / 3), 760px)); align-self: flex-start; height: min(70dvh, 720px); padding: var(--s-4); border: 2px dashed var(--border); border-radius: var(--r-md); color: var(--muted); font-size: var(--fs-sm); text-align: center; }
   .agentcol-slot.is-hot { border-color: var(--text); background: var(--surface-2); color: var(--text); }
 }
 @media (max-width: 899px) {

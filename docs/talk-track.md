@@ -10,9 +10,9 @@ When an agent acts for a customer, its one request crosses agent, gateway, autho
 
 Open the run page. The banner says what is simulated, and the mode (Mock or Real). The evidence pane tags every row logged, simulated or not logged; an INFO row is never shown as a pass.
 
-## Fill a traveller request, then Send
+## Watch a preset fill and send
 
-In Preset prompts, pick "what is the status of my flight to Toronto", review or edit it in Chat, and press Send. Typing your own request also requires Send. The left column is the agent; the right pane fills with the run.
+In Preset prompts, pick "what is the status of my flight to Toronto". Its words fill Chat and then send through the same composer. To make a change, edit while it fills: the full preset remains, automatic Send stops, and your edited request goes only when you press Send. Typing your own request also requires Send. The left column is the agent; the right pane fills with the run.
 
 ## Read the logs
 

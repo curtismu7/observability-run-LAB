@@ -81,23 +81,30 @@ export default function useAgentPlacement({ labId, workRef }) {
   };
 
   // ---- the width of the docked column ----
-  const measure = useCallback(() => setWorkW(workRef.current?.clientWidth || 0), [workRef]);
+  const measure = useCallback(() => {
+    const el = workRef.current;
+    if (!el) return setWorkW(0);
+    // clientWidth includes the work area's own padding; CSS flex-basis percentages use its content box.
+    const padding = view ? parseFloat(view.getComputedStyle(el).paddingLeft) + parseFloat(view.getComputedStyle(el).paddingRight) : 0;
+    setWorkW(Math.max(0, el.clientWidth - (Number.isFinite(padding) ? padding : 0)));
+  }, [workRef, view]);
   useLayoutEffect(() => { measure(); }, [measure]);
   const limits = widthLimits(workW);
-  const effW = wide && place === "dock" && !story && savedW != null ? clampWidth(savedW, workW) : null;
+  // A measured default fixes the old content-grown flex basis, which could make Agent wider than Evidence. An explicit
+  // visitor width still wins. Small desktop widths retain the 320px minimum; narrow screens use natural stacked sizing.
+  const effW = wide && place === "dock" && workW > 0 ? story ? defaultWidth(workW) : clampWidth(savedW ?? defaultWidth(workW), workW) : null;
   const measuredW = () => Math.round(colRef.current?.getBoundingClientRect?.().width || 0);
-  // With no saved width the column takes the stylesheet's default, so the separator reads the column's drawn width. It is read after the
-  // page has drawn the change (a layout effect, before paint): read during render it was the width before a reset (mock v2 acceptance,
-  // 2026-12-06: Enter or a double click left aria-valuenow at 320 or 760 while the column was back at its default 471).
+  // Before work-area measurement, or while the window takes the phone layout, the separator reads the column's drawn
+  // width. Read after layout rather than during render (a phone resize otherwise reports the previous width).
   const [drawnW, setDrawnW] = useState(0);
   useLayoutEffect(() => {
     if (effW != null) return;
     const w = measuredW();
     if (w !== drawnW) setDrawnW(w);
   });
-  const nowW = effW ?? Math.min(limits.max, Math.max(limits.min, drawnW || measuredW() || defaultWidth(view?.innerWidth)));
+  const nowW = effW ?? Math.min(limits.max, Math.max(limits.min, drawnW || measuredW() || defaultWidth(view?.innerWidth || 0)));
   const setWidth = (w, save = true) => {
-    const next = w == null ? null : clampWidth(w, workRef.current?.clientWidth || workW);
+    const next = w == null ? null : clampWidth(w, workW);
     setSavedW(next);
     savedRef.current = next;
     if (save) writeJSON(widthKey(labId), next);

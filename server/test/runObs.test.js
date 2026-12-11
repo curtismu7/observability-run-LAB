@@ -573,6 +573,21 @@ test('the row time is the time of the reply, not of the session close that follo
   }, { runLog, gw: (gw) => { gw.deleteDelay = 700; } });
 });
 
+test('the tools/call row time is the time of its reply, not of the session close that follows it', T, async () => {
+  const { lines, runLog } = capture();
+  await withGateway(async (app) => {
+    const t0 = Date.now();
+    const r = await rcall(app);
+    const total = Date.now() - t0;
+    const at = Date.parse(lines.at(-1).split(' ')[0]);
+    assert.ok(total >= 1400, `both session closes took their 700 ms (${total})`);
+    assert.ok(total - (at - t0) >= 690, `the call close began ${total - (at - t0)} ms after the call reply, not before it`);
+    const rec = (await record(app, r.json.run.id)).json.record;
+    assert.equal(rows(rec).at(-1).origin, 'response');
+    assert.equal(Date.parse(rows(rec).at(-1).at), at);
+  }, { runLog, gw: (gw) => { gw.deleteDelay = 700; } });
+});
+
 test('how each kind of reply is read: only a 403 is refused, a usable 200 allowed, a 401, a JSON-RPC error, an isError reply, an unparsed body or another status information', T, async () => {
   const cases = [
     ['list', status(401), 'info', /HTTP 401 while the lab was opening or making tools\/list: it did not accept the agent key/],
@@ -694,32 +709,26 @@ test('a gateway refusal that uses the shared client\'s own "unreachable" words i
   }
 });
 
-test('a name in the caller\'s listing is not sent: the run holds the listing and says the call was not sent, and the answer still names the run', T, async () => {
+test('a name outside the export-only Console is not sent: local validation begins no run and creates no record', T, async () => {
+  const { lines, runLog } = capture();
   await withGateway(async (app, gw) => {
-    const r = await rcall(app, 'flights__list_trips');
-    assert.equal(r.status, 409);
-    assert.equal(r.json.error, 'listed_tool');
-    assert.equal(r.json.listTrace.request.body.method, 'tools/list');
-    assert.equal(r.json.hops, undefined, 'the listing evidence cannot be mistaken for the unsent call');
-    assert.equal(r.json.listHops.length, 4);
-    assert.deepEqual(r.json.listHops.map((hop) => [hop.from, hop.to]), [['browser', 'agent'], ['agent', 'gateway'], ['gateway', 'gateway'], ['agent', 'browser']]);
-    assert.ok(r.json.listHops.every((hop) => hop.verdict !== 'deny' && hop.decision?.outcome !== 'DENY'), 'stopping a listed call is not a policy refusal');
-    assert.equal(r.json.stoppedCall.outcome, 'ERROR');
-    assert.match(r.json.stoppedCall.message, /was not sent/);
-    assert.equal(r.json.listHops.find((hop) => hop.kind === 'agent-reply')?.note, '2 tool(s) listed');
-    const body = (await record(app, r.json.run.id)).json;
-    assert.deepEqual(shape(body.record), [['gateway', 'allowed']]);
-    assert.equal(body.partial, true);
-    assert.match(body.record.reasons.gateway, /tools\/call was not sent: that name is in the caller's listing/);
+    for (const tool of ['flights__list_trips', 'flights__book_flight', 'arbitrary__hidden_action']) {
+      const r = await rcall(app, tool);
+      assert.equal(r.status, 400);
+      assert.equal(r.json.error, 'tool_not_allowed');
+      assert.equal(r.json.run, null);
+      assert.ok(r.json.hops === undefined && r.json.stoppedCall === undefined, 'a validation failure cannot look like evidence for a run');
+    }
+    assert.equal(lines.length, 0);
     assert.equal(gw.seen.filter((s) => s.method === 'tools/call').length, 0);
-  });
+  }, { runLog });
 });
 
 test('Real requests that fail validation begin no run: no line, `run: null`, and no record', T, async () => {
   const { lines, runLog } = capture();
   await withGateway(async (app) => {
     const cases = [
-      rcall(app, 'not a tool', 'traveller'), post(app, 'real/call', { app: 'full', caller: 'traveller', tool: 'flights__export_all_bookings' }), post(app, 'real/list', { app: 'nope', caller: 'traveller' }),
+      rcall(app, 'not a tool', 'traveller'), rcall(app, 'flights__book_flight'), post(app, 'real/call', { app: 'full', caller: 'traveller', tool: 'flights__export_all_bookings' }), post(app, 'real/list', { app: 'nope', caller: 'traveller' }),
       post(app, 'real/list', { app: 'full', caller: 'ghost' }), post(app, 'real/list', { app: 'full', caller: 'traveller', extra: 1 }),
     ];
     for (const r of await Promise.all(cases)) {

@@ -18,6 +18,28 @@ test('the complete shared agent-run package, including every Console file, is pi
   assert.match(nested, /  branding\/ping-logo\.png\n/);
 });
 
+test('the vendored Console selects a controlled Prompt in an actual Node SSR render', async (t) => {
+  assert.equal(typeof globalThis.window, 'undefined');
+  assert.equal(typeof globalThis.document, 'undefined');
+  const { createServer } = await import('vite');
+  const { default: React } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const web = path.join(root, 'web');
+  const server = await createServer({ root: web, configFile: path.join(web, 'vite.config.js'), server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'error' });
+  t.after(() => server.close());
+  const { default: ConsoleViews } = await server.ssrLoadModule('/src/agent-run/ConsoleViews.jsx');
+  const markup = renderToString(React.createElement(ConsoleViews, {
+    labId: 'node-ssr',
+    prompts: [{ id: 'selected', text: 'A selected prompt' }],
+    agentProps: { composer: { value: 'A selected prompt' } },
+    agent: React.createElement('div', null, 'agent'),
+    run: { hops: [] },
+  }));
+  assert.match(markup, /aria-pressed="true"/);
+  assert.equal(typeof globalThis.window, 'undefined');
+  assert.equal(typeof globalThis.document, 'undefined');
+});
+
 test('the agent-run integrity gate fails closed in both directions', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'obsrun-agent-run-pin-'));
   try {

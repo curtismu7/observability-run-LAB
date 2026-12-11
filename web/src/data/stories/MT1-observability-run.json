@@ -26,8 +26,8 @@
     },
     {
       "n": 2,
-      "title": "Fill a traveller request, then Send",
-      "tell": "In Preset prompts, choose “what is the status of my flight to Toronto”, review or edit it in Chat, and press Send. The left column is the agent; Elena Novak's simulated sign-in is the first row: the person the agent acts for.",
+      "title": "Watch a preset fill and send",
+      "tell": "In Preset prompts, choose “what is the status of my flight to Toronto”. Its words fill Chat, then send through the composer. Edit while it fills to keep the full prompt and cancel automatic Send; press Send when your edited request is ready. Elena Novak's simulated sign-in is the first row: the person the agent acts for.",
       "say": "The traveller asks in plain words; the agent acts for Elena.",
       "why": "The run starts with a person's request, and the pane is for that one run, not a tail of the log.",
       "alt": {

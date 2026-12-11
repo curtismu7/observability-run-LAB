@@ -33,13 +33,13 @@ const INTRO = {
   title: "Ask Ping Air. Inspect what happened.",
   summary: "Follow a traveller through the agent, gateway and resource layers. Mock is invented; Real reports only your configured gateway's response. No live Ping Air service or access token is shown.",
   steps: [
-    { label: "Ask", text: "Pick a preset to fill Chat, review or edit it, then Send. Or type a travel request and press Send." },
+    { label: "Ask", text: "Pick a preset to fill Chat and send it through the same composer. Editing while it fills completes the prompt and cancels automatic Send; Send runs your edit." },
     { label: "Call", text: "The existing interpreter selects exactly one supported tools/call. Unreadable or ambiguous text starts no run." },
     { label: "Inspect", text: "Activity keeps the recorded Request and Response separate. A reported refusal remains a refusal." },
     { label: "Go deeper", text: "Show details preserves this conversation and adds all five Evidence views, GatewayTrace and the run's per-layer record." },
   ],
   apis: [
-    { term: "POST /api/gateway/call", description: "The lab's Mock run API. The browser sends the selected caller, tool and arguments; the server answers with the run id, trace and hops. Real uses its separate app-scoped listing and explicit hidden-name call.", example: '{ "caller": "traveller", "tool": "flights__list_trips", "arguments": { "traveller": "Elena Novak" } }' },
+    { term: "POST /api/gateway/call", description: "The lab's Mock run API. The browser sends the selected caller, tool and arguments; the server answers with the run id, trace and hops. Real permits only the separately confirmed flights__export_all_bookings call with no arguments.", example: '{ "caller": "traveller", "tool": "flights__list_trips", "arguments": { "traveller": "Elena Novak" } }' },
     { term: "GET /api/gateway/run?runId=…", description: "Show details asks for the per-layer record of the run id returned by the call. It does not read product logs or reconstruct a missing reply." },
     { term: "tools/call through the aggregate gateway", description: "The recorded trace is the lab's MCP exchange with its aggregate. Real messages are scrubbed of every configured agent key; an agent key is never displayed as a token." },
   ],
@@ -61,11 +61,14 @@ export function caseFor(text) {
 }
 
 export const send = async (body, { mode = "mock", real = null } = {}) => {
-  // Real does not repurpose Mock callers or manufactured arguments. Reuse the gateway page's supported operations:
-  // list as the configured caller, or confirm one hidden-name test with no arguments (a listed tool is never called).
+  // The Console has one Real operation. Refuse every other preset before settings
+  // dependence, confirmation, a gateway request or a run. The server enforces it too.
+  if (mode === "real" && body.tool !== "flights__export_all_bookings") {
+    return { error: "Real supports only the explicitly confirmed flights__export_all_bookings call with no arguments. Switch to Mock for this use case." };
+  }
   const r = mode !== "real" ? await post("/api/gateway/call", body)
-    : real?.available ? await post(body.tool === "flights__list_trips" ? "/api/gateway/real/list" : "/api/gateway/real/call", {
-      app: real.apps[0], caller: real.callers[0].id, ...(body.tool === "flights__list_trips" ? {} : { tool: body.tool, confirm: true }),
+    : real?.available ? await post("/api/gateway/real/call", {
+      app: real.apps[0], caller: real.callers[0].id, tool: body.tool, confirm: true,
     }) : { ok: false, status: 409, data: { message: real?.problem || "Real is not configured. Switch back to Mock or configure the gateway." } };
   // A 403 refusal IS a run: the server answers it with hops (a deny hop) and a run id. A listed-tool
   // 409 did no tools/call, but its real listing, run and explicit stop message remain evidence.
@@ -75,13 +78,14 @@ export const send = async (body, { mode = "mock", real = null } = {}) => {
   if (Array.isArray(r.data?.hops) && r.data.hops.length) {
     // Mock's caller-facing error code accompanies its valid deny hops. The run, not that code, owns the reply.
     const { error, ...run } = mode === "mock" && r.data.error === "tool_not_available" ? r.data : { error: null, ...r.data };
-    return run;
+    return { ...run, ...(r.data.stoppedCall ? { error: r.data.stoppedCall.message || "The tools/call was not sent." } : {}) };
   }
+  if (r.data?.stoppedCall) return { ...r.data, error: r.data.stoppedCall.message || "The tools/call was not sent." };
   if (!r.ok || r.data?.ok === false) return { error: r.data?.refusal?.message || r.data?.message || `the run failed (HTTP ${r.status})` };
   return { error: "The answer carried no valid run evidence, so the lab cannot call it a success." };
 };
 
-export default function AgentRunTab({ mode = "mock", onViewChange }) {
+export default function AgentRunTab({ mode = "mock", onViewChange, beforeConsoleReset }) {
   const [run, setRun] = useState({ hops: [], key: 0, turnId: null });
   const [runHead, setRunHead] = useState(null);
   const [trace, setTrace] = useState(null);
@@ -152,10 +156,12 @@ export default function AgentRunTab({ mode = "mock", onViewChange }) {
     setSelected(null); setTrace(null); setTracePending(true); setRunHead(null);
     setRun((r) => ({ hops: [], key: r.key + 1, turnId: null }));
     try {
-      // An early Real prompt waits for the existing settings request; it never guesses unconfigured.
-      const settings = request.mode === "real" && realSettings.current ? await realSettings.current : real;
+      // An unsupported Real preset never waits for settings. Only the one export
+      // operation needs configuration, confirmation and the gateway below.
+      const settings = request.mode === "real" && realSettings.current && uc.tool === "flights__export_all_bookings" ? await realSettings.current : real;
       if (!current()) return;
-      if (request.mode === "real" && settings?.available && uc.tool !== "flights__list_trips") {
+      const confirmedHiddenExport = request.mode === "real" && settings?.available && uc.tool === "flights__export_all_bookings";
+      if (confirmedHiddenExport) {
         const confirmation = new Promise((resolve) => {
           const id = realConfirmation.current + 1;
           realConfirmation.current = id;
@@ -194,6 +200,7 @@ export default function AgentRunTab({ mode = "mock", onViewChange }) {
       setTrace(res.trace ?? null); setTracePending(false); setLastTool(uc.tool); setRunHead(headOf(res));
       setCallStop(res.stoppedCall ?? null);
       const retained = res.run?.id && res.trace;
+      setRunHead(res.error && !res.run?.id ? { none: res.error } : headOf(res));
       setRun((r) => ({ hops: res.hops || [], key: r.key + 1, turnId: id }));
       const reply = res.error ? { who: "Lab", outcome: "ERROR", text: res.error } : replyOf(res.hops || []);
       // A failed request is still editable work: restore only the rejected draft for correction and retry.
@@ -241,7 +248,7 @@ export default function AgentRunTab({ mode = "mock", onViewChange }) {
   const agent = <AgentColumn
     agent={AGENT} now={nowOf(live)} live={live}
     status={running ? "running" : live.held ? "held" : reply ? (reply.outcome === "DENY" ? "refused" : "done") : "ready"}
-    starter={{ title: "travel-assistant at Ping Air", blurb: "Choose a preset to fill this chat, edit it if you like, then Send. The evidence column draws what every layer did." }}
+    starter={{ title: "Welcome to Ping Air Agent, how can I help?", blurb: "Choose a preset.\n\nChat fills visibly, then sends. Edit while it fills to keep the full prompt for a deliberate Send instead. The evidence column draws what every layer did." }}
     turns={shownTurns} scrollKey={last?.id}
     composer={{
       kind: "chat", running, maxLength: 200, value: draft, onChange: setDraft,
@@ -260,11 +267,11 @@ export default function AgentRunTab({ mode = "mock", onViewChange }) {
   </EvidenceColumn>;
   return <ConsoleViews
     labId="observability-run-lab" externalHeader onViewChange={onViewChange}
-    shellBar={{ onReset: startOver }} graph={GRAPH} intro={INTRO}
+    shellBar={{ beforeReset: beforeConsoleReset }} graph={GRAPH} intro={INTRO}
     // Successful prompts stay used. Only an exact restored failed draft is selected;
     // editing it clears its attempted state without rewriting the conversation history.
     prompts={consolePrompts()} usedPrompts={turns.filter((t) => !t.question && (t !== restoredFailure || t.you === draft)).map((t) => t.you)}
-    busy={running} onFill={setDraft} agent={agent} agentProps={agent.props}
+    busy={running} agent={agent} agentProps={agent.props}
     run={{ hops: run.hops, shown: live.shown, live, selected, onSelect: setSelected, runKey: run.key, JsonView: Json, mode: trace?.source === "real" ? "real" : "mock", stop: callStop }}
     layoutProps={{ labId: "observability-run-lab", onStartOver: startOver, evidence }}
     details={(slot) => <main className="page" id="main" tabIndex={-1}>{slot}</main>}

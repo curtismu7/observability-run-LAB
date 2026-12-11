@@ -14,10 +14,27 @@ export function actorsForFlow(hops = []) {
   return [...KNOWN.filter((id) => present.includes(id)), ...present.filter((id) => !KNOWN.includes(id))];
 }
 
-export const positionsForFlow = (actors, narrow = false) => Object.fromEntries(actors.map((id, index) => [id, narrow
-  ? { x: 0, y: index * 170 }
-  : { x: index * 250, y: ["hitl", "idp"].includes(id) ? 155 : 0 }
-]));
+const LOWERED = ["hitl", "idp"];
+
+// Wide screens: actors are placed in the order the run reaches them, so a box never moves as the run grows. One row, except that an actor whose
+// first partner is not the box beside it goes under that partner: a line along the row would otherwise pass behind the boxes between them
+// (a gateway talks to three actors and only two can sit next to it).
+export function positionsForFlow(actors, narrow = false, hops = []) {
+  if (narrow) return Object.fromEntries(actors.map((id, index) => [id, { x: 0, y: index * 170 }]));
+  const reached = actorsIn(hops).filter((id) => actors.includes(id));
+  const at = {};
+  let next = 0;
+  for (const id of [...reached, ...actors.filter((a) => !reached.includes(a))]) {
+    const first = hops.find((h) => h.from === id || h.to === id);
+    const partner = first && at[first.from === id ? first.to : first.from];
+    if (!LOWERED.includes(id) && partner?.y === 0 && partner.x !== (next - 1) * 250) {
+      let x = partner.x;
+      while (Object.values(at).some((p) => p.y === 170 && p.x === x)) x += 250;
+      at[id] = { x, y: 170 };
+    } else at[id] = { x: next++ * 250, y: LOWERED.includes(id) ? 155 : 0 };
+  }
+  return at;
+}
 
 // Only the deciding and last contacted nodes keep a ring after the reveal completes.
 export function nodeStates(hops, playing, done) {

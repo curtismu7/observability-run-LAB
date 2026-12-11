@@ -47,7 +47,7 @@ export default function AgentRunLayout({ agent, evidence, folded, onFold, onAnsw
   const value = useMemo(() => ({ folded, onFold, onAnswer: requestAnswer, answerRequest, onCallChange: callChange, labId, onStartOver, denyHeld, heldAt, hasEvidence }),
     [folded, onFold, requestAnswer, answerRequest, callChange, labId, onStartOver, denyHeld, heldAt, hasEvidence]);
   const p = placement;
-  const sized = p.effW != null;
+  const sized = hasEvidence && p.effW != null;
   // ConsumerViews ports the same mounted layout into both its three skins and Console's two destinations.
   const detailsView = view !== "console";
   const placed = { ...p, detailsView, view };
@@ -55,11 +55,11 @@ export default function AgentRunLayout({ agent, evidence, folded, onFold, onAnsw
     <AgentFold.Provider value={value}>
       <AgentPlace.Provider value={placed}>
       <RunCall.Provider value={call}>
-        <div className={`work${!detailsView ? " console-view" : ""}`} data-testid="agent-run" ref={workRef} data-flow={view} data-agent-place={p.place} data-agent-sized={sized ? "" : undefined} style={sized ? { "--agent-w": `${p.effW}px` } : undefined}>
+        <div className={`work${!detailsView ? " console-view" : ""}${hasEvidence && detailsView && p.wide && p.place === "dock" ? " agent-run--two-column" : ""}`} data-testid="agent-run" ref={workRef} data-flow={view} data-agent-place={p.place} data-agent-sized={sized ? "" : undefined} style={sized ? { "--agent-w": `${p.effW}px` } : undefined}>
           {p.note && <p className="agentcol-note notice" data-tone="warn" role="status" data-testid="agent-place-note"><span className="notice__body">{p.note}</span></p>}
           {agent}
           {/* criteria 24-25: the resize bar, and the slot a dragged agent docks into */}
-          <div className="agentcol-split" role="separator" aria-orientation="vertical" aria-label="Agent column width" tabIndex={0} hidden={!(p.wide && p.place === "dock")}
+          <div className="agentcol-split" role="separator" aria-orientation="vertical" aria-label="Agent column width" tabIndex={0} hidden={!(hasEvidence && p.wide && p.place === "dock")}
             aria-valuemin={p.limits.min} aria-valuemax={p.limits.max} aria-valuenow={p.nowW} aria-valuetext={`${p.nowW} pixels wide`}
             onKeyDown={p.sepKeyDown} onPointerDown={p.sepPointerDown} onDoubleClick={p.sepDoubleClick} data-testid="agent-split"><span /></div>
           <div className={`agentcol-slot ${p.hot ? "is-hot" : ""}`} ref={p.slotRef} hidden={!p.dragging} aria-hidden="true" data-testid="agent-slot"><span>Drop here to put the agent back</span></div>

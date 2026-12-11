@@ -2,12 +2,14 @@ import "@testing-library/jest-dom/vitest";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
+import { createPortal } from "react-dom";
 import AgentColumn from "./AgentColumn";
 import EvidenceColumn from "./EvidenceColumn";
 import TokensView from "./TokensView";
 import { useRevealedHops } from "./useRevealedHops";
-import { graphWithRunHops } from "./TopologyView";
+import TopologyView, { graphWithRunHops, fitConsoleRoutes } from "./TopologyView";
 import CopyButton from "./CopyButton";
+import { STARTUP_GREETING } from "./startupGreeting";
 import { nowOf } from "./nowLine";
 import { tryNext } from "./tryNext";
 import { governanceOf } from "./governance";
@@ -32,7 +34,8 @@ afterEach(cleanup);
 describe("AgentColumn", () => {
   test("starter first, then the turns; the header says who and the status in words", () => {
     const { rerender } = render(<AgentColumn agent={agent} starter={{ title: "Test agent at Acme", blurb: "Type something." }} status="idle" />);
-    expect(screen.getByTestId("starters")).toHaveTextContent("Test agent at Acme");
+    expect(screen.getByTestId("starters")).toHaveTextContent(STARTUP_GREETING);
+    expect(screen.getByTestId("starters")).not.toHaveTextContent("Test agent at Acme");
     expect(screen.getByTestId("agent-status")).toHaveTextContent("Ready");
     rerender(<AgentColumn agent={agent} status="waiting" turns={[{ id: 1, you: "hello", who: "Agent", text: "hi there", outcome: "PERMIT" }]} />);
     expect(screen.queryByTestId("starters")).toBeNull();
@@ -42,6 +45,63 @@ describe("AgentColumn", () => {
       rerender(<AgentColumn agent={agent} status={s} />);
       expect(screen.getByTestId("agent-status")).toHaveTextContent(w);
     }
+  });
+
+  test("the standard greeting keeps the explanation and returns when the chat clears", () => {
+    const blurb = "Choose an example; the decisions are simulated.";
+    const { rerender } = render(<AgentColumn agent={agent} starter={{ title: "Old task-specific heading", blurb }} turns={[]} />);
+    expect(screen.getByRole("heading", { name: STARTUP_GREETING, exact: true })).toBeInTheDocument();
+    expect(screen.getByTestId("starters")).toHaveTextContent(blurb);
+    rerender(<AgentColumn agent={agent} starter={{ title: "Old task-specific heading", blurb }} turns={[{ id: 1, you: "hello", text: "answer" }]} />);
+    expect(screen.queryByText(STARTUP_GREETING)).toBeNull();
+    expect(screen.getByTestId("turns")).toHaveTextContent("hello");
+    rerender(<AgentColumn agent={agent} starter={{ title: "Old task-specific heading", blurb }} turns={[]} />);
+    expect(screen.getByTestId("starters")).toHaveTextContent(STARTUP_GREETING);
+  });
+
+  test("omitted and title-less object starters greet without inventing a transcript turn", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={[]} />);
+    expect(screen.getByTestId("starters")).toHaveTextContent(STARTUP_GREETING);
+    expect(screen.getByTestId("conversation")).toHaveTextContent(STARTUP_GREETING);
+    expect(screen.queryByTestId("turns")).toBeNull();
+    rerender(<AgentColumn agent={agent} starter={{ blurb: "Retain this task-specific explanation." }} turns={[]} />);
+    expect(screen.getByRole("heading", { name: STARTUP_GREETING, exact: true })).toBeVisible();
+    expect(screen.getByTestId("starters")).toHaveTextContent("Retain this task-specific explanation.");
+  });
+
+  test("a custom React starter keeps its own exact greeting and prompt actions", () => {
+    render(<AgentColumn agent={agent} starter={<section data-testid="lab-starter"><h2>{STARTUP_GREETING}</h2><button>Existing prompt</button></section>} turns={[]} />);
+    expect(screen.getByTestId("lab-starter")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Existing prompt" })).toBeInTheDocument();
+  });
+
+  test("custom starter arrays and portals stay custom React nodes", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const pick = vi.fn();
+    const { rerender } = render(<AgentColumn agent={agent} starter={[<h2 key="greeting">{STARTUP_GREETING}</h2>, <button key="prompt" onClick={pick}>Array prompt</button>]} turns={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Array prompt" }));
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("starters")).toBeNull();
+    rerender(<AgentColumn agent={agent} starter={createPortal(<button onClick={pick}>Direct portal prompt</button>, host)} turns={[]} />);
+    fireEvent.click(within(host).getByRole("button", { name: "Direct portal prompt" }));
+    expect(pick).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId("starters")).toBeNull();
+    rerender(<AgentColumn agent={agent} starter={<>{createPortal(<><h2>{STARTUP_GREETING}</h2><button onClick={pick}>Portal prompt</button></>, host)}</>} turns={[]} />);
+    fireEvent.click(within(host).getByRole("button", { name: "Portal prompt" }));
+    expect(pick).toHaveBeenCalledTimes(3);
+    expect(screen.queryByTestId("starters")).toBeNull();
+    rerender(<AgentColumn agent={agent} starter={new Set([<h2 key="greeting">{STARTUP_GREETING}</h2>, <button key="prompt" onClick={pick}>Iterable prompt</button>])} turns={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Iterable prompt" }));
+    expect(pick).toHaveBeenCalledTimes(4);
+    expect(screen.queryByTestId("starters")).toBeNull();
+    host.remove();
+  });
+
+  test("an explicit opt-out keeps a fixed fixture's title", () => {
+    render(<AgentColumn agent={agent} starter={{ title: "Different agent", blurb: "Keep this.", greeting: false }} />);
+    expect(screen.getByTestId("starters")).toHaveTextContent("Different agent");
+    expect(screen.queryByText(STARTUP_GREETING)).toBeNull();
   });
 
   test("the dancing Ping mark shows while the agent works, and goes when it answers", () => {
@@ -352,8 +412,12 @@ describe("useRevealedHops", () => {
     expect(result.current.held).toBe(true);
     expect(result.current.playing).toBe(false);
     expect(result.current.done).toBe(false);
+    act(() => { result.current.stepBack(); });
+    expect(result.current.held).toBe(false); // the visible cursor moved; the approval did not
+    expect(result.current.unresolvedHeld).toBe(true);
     rerender({ hops: UC1_RUN, runKey: "a", intervalMs: 100 });
     expect(result.current.held).toBe(false);
+    expect(result.current.unresolvedHeld).toBe(false);
     act(() => { vi.advanceTimersByTime(3000); });
     expect(result.current.revealed).toBe(UC1_RUN.length);
     expect(result.current.done).toBe(true);
@@ -572,23 +636,32 @@ describe("Topology calls", () => {
     const graph = graphWithRunHops({ nodes: [{ id: "x" }, { id: "y" }], edges: [{ id: "legacy", source: "x", target: "y", hop: supplied }] }, []);
     expect(graph.edges[0].hop).toBe(supplied);
   });
-  test("a numbered route consumes its report before an arbitrary-id route takes the next one", () => {
-    const calls = [1, 2].map((n) => ({ n, from: "a", to: "b", title: `Call ${n}` }));
-    const graph = graphWithRunHops({ nodes: [{ id: "a" }, { id: "b" }], edges: [
-      { id: "h1", source: "a", target: "b" },
-      { id: "later", source: "a", target: "b" },
-    ] }, calls);
-    expect(graph.edges.map((edge) => edge.hop?.n)).toEqual([1, 2]);
-    expect(new Set(graph.edges.map((edge) => edge.hop)).size).toBe(2);
+  test("unrepresented run hops keep every supplied edge and add only their missing evidence", () => {
+    const calls = [1, 2, 3, 4].map((n) => ({ n, from: "app", to: "as1", title: `Recorded ${n}`, verdict: n === 4 ? "deny" : "ok" }));
+    const graph = graphWithRunHops({ nodes: [{ id: "app", label: "Supplied app", sub: ["Its own role"] }, { id: "as1", label: "Supplied issuer" }], edges: [{ source: "app", target: "as1", label: "Static caption" }] }, calls);
+    expect(graph.nodes).toEqual([{ id: "app", label: "Supplied app", sub: ["Its own role"] }, { id: "as1", label: "Supplied issuer" }]);
+    expect(graph.edges[0].hop).toBe(calls[0]);
+    expect(graph.edges.map((edge) => edge.hop)).toEqual(calls);
+    expect(graph.edges.slice(1).every((edge) => edge.evidenceOnly)).toBe(true);
+    expect(graph.edges.every((edge) => edge.source === "app" && edge.target === "as1")).toBe(true);
+    expect(graph.edges.some((edge) => edge.label === "Static caption")).toBe(true);
+    const idle = graphWithRunHops({ nodes: [{ id: "app", label: "Supplied app" }], edges: [{ source: "app", target: "app", label: "Static caption" }] }, []);
+    expect(idle.edges[0].label).toBe("Static caption");
   });
-  test("numbered routes are reserved before an earlier arbitrary-id route is associated", () => {
-    const calls = [1, 2].map((n) => ({ n, from: "a", to: "b" }));
-    const graph = graphWithRunHops({ nodes: [{ id: "a" }, { id: "b" }], edges: [
-      { id: "earlier", source: "a", target: "b" },
-      { id: "h1", source: "a", target: "b" },
-    ] }, calls);
-    expect(graph.edges.map((edge) => edge.hop?.n)).toEqual([2, 1]);
-    expect(new Set(graph.edges.map((edge) => edge.hop)).size).toBe(2);
+  test("semantic app and issuer actors retain every repeated call and final refusal", () => {
+    const calls = [1, 2, 3, 4].map((n) => ({ n, from: "bff", to: "idp", title: `Act ${n}`, verdict: n === 4 ? "deny" : "ok" }));
+    const graph = graphWithRunHops({ nodes: [{ id: "app", label: "ID-JAG Runner (this app)", group: "app" }, { id: "as1", label: "PingFederate · IdP", group: "as1" }], edges: [{ source: "app", target: "as1" }] }, calls);
+    expect(graph.nodes.map((node) => node.id)).toEqual(["app", "as1", "bff", "idp"]);
+    expect(graph.nodes[0]).toEqual({ id: "app", label: "ID-JAG Runner (this app)", group: "app" });
+    expect(graph.edges.map((edge) => edge.hop?.n)).toEqual(["default-0", 1, 2, 3, 4]);
+    expect(graph.edges.at(-1).hop.verdict).toBe("deny");
+  });
+  test("an unmatched actor is added for evidence instead of hiding its route", () => {
+    const hop = { n: 1, from: "app", to: "recorded-issuer", title: "Recorded route" };
+    const graph = graphWithRunHops({ nodes: [{ id: "app", label: "Supplied app" }], edges: [] }, [hop]);
+    expect(graph.edges[0].hop).toBe(hop);
+    expect(graph.nodes.map((node) => node.id)).toEqual(["app", "recorded-issuer"]);
+    expect(graph.nodes[0].label).toBe("Supplied app");
   });
   test("repeated reordered routes consume each request/response once, in run order when ids are absent", () => {
     const calls = [1, 2, 3].map((n) => ({ n, from: "a", to: "b", title: n === 2 ? "Response" : "Request" }));
@@ -599,13 +672,63 @@ describe("Topology calls", () => {
     ] }, calls);
     expect(graph.edges.map((edge) => edge.hop?.n)).toEqual([2, 1, 3]);
     expect(new Set(graph.edges.map((edge) => edge.hop)).size).toBe(3);
+    const reversed = graphWithRunHops({ nodes: [{ id: "a" }, { id: "b" }], edges: [
+      { source: "a", target: "b", label: "Anonymous" },
+      { id: "h1", source: "a", target: "b", label: "Named" },
+    ] }, [calls[0]]);
+    expect(reversed.edges[0].pending).toBe(true);
+    expect(reversed.edges[1].hop).toBe(calls[0]);
   });
-  test("own explicit topology retains its report even when both actors have a reply too", () => {
-    const both = [
-      { n: 1, from: "a", to: "b", title: "Question" },
-      { n: 2, from: "b", to: "a", title: "Answer" },
+  test("an ordinary Evidence graph never turns a supplied-only edge into a call", async () => {
+    const onSelect = vi.fn();
+    const supplied = { nodes: [{ id: "browser", label: "browser" }, { id: "b" }, { id: "c" }], edges: [
+      { id: "static", source: "a", target: "b", label: "Protocol geometry" },
+    ] };
+    render(<TopologyView graph={supplied} hops={UC1_RUN.slice(0, 1)} shown={UC1_RUN.slice(0, 1)} onSelect={onSelect} JsonView={JsonView} />);
+    expect(screen.queryByTestId("dk-label-static")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "browser: show details" }));
+    expect(screen.getByTestId("dk-passport-sent")).toHaveTextContent("Sent · 1");
+    expect(onSelect).not.toHaveBeenCalledWith(expect.stringMatching(/^default-/));
+  });
+  test("ordinary Evidence gates joined and appended supplied hops and passports by shown", async () => {
+    const onSelect = vi.fn();
+    const calls = [
+      { ...UC1_RUN[0], n: 1, from: "browser", to: "agent", title: "First recorded route" },
+      { ...UC1_RUN[0], n: 2, from: "browser", to: "agent", title: "Second recorded route" },
+      { ...UC1_RUN[0], n: 3, from: "agent", to: "browser", title: "Additional recorded reply" },
     ];
-    expect(graphWithRunHops({ nodes: [{ id: "a" }, { id: "b" }], edges: [{ id: "h1", source: "a", target: "b" }, { id: "h2", source: "b", target: "a" }] }, both).edges.map((edge) => [edge.id, edge.hop?.n, edge.hop?.title])).toEqual([["h1", 1, "Question"], ["h2", 2, "Answer"]]);
+    const supplied = { nodes: [{ id: "browser", label: "browser" }, { id: "agent", label: "agent" }, { id: "other", label: "other" }], edges: [
+      { id: "first", source: "browser", target: "agent", label: "First protocol route" },
+      { id: "second", source: "browser", target: "agent", label: "Second protocol route" },
+      { id: "placeholder", source: "browser", target: "other", label: "Future protocol route" },
+    ] };
+    const view = (shown) => <TopologyView graph={supplied} hops={calls} shown={shown} onSelect={onSelect} JsonView={JsonView} />;
+    const rendered = render(view([]));
+    expect(rendered.container.querySelectorAll(".react-flow__edge")).toHaveLength(0);
+    fireEvent.click(await screen.findByRole("button", { name: "browser: show details" }));
+    expect(screen.getByTestId("dk-passport-sent")).toHaveTextContent("Sent · 0");
+    expect(screen.getByTestId("dk-passport-received")).toHaveTextContent("Received · 0");
+    fireEvent.click(screen.getByRole("button", { name: "browser: show details" }));
+    rendered.rerender(view(calls.slice(0, 1)));
+    expect(await screen.findByTestId("dk-label-first")).toHaveTextContent("First protocol route");
+    expect(screen.queryByTestId("dk-label-second")).toBeNull();
+    expect(screen.queryByTestId("dk-label-h3")).toBeNull();
+    expect(screen.queryByTestId("dk-label-placeholder")).toBeNull();
+    fireEvent.click(screen.getByTestId("dk-label-first"));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith(1);
+    fireEvent.click(screen.getByRole("button", { name: "browser: show details" }));
+    expect(screen.getByTestId("dk-passport-sent")).toHaveTextContent("Sent · 1");
+    expect(screen.getByTestId("dk-passport-received")).toHaveTextContent("Received · 0");
+    expect(screen.queryByText("Future protocol route")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "browser: show details" }));
+    rendered.rerender(view(calls));
+    expect(await screen.findByTestId("dk-label-second")).toHaveTextContent("Second protocol route");
+    expect(screen.getByTestId("dk-label-h3")).toHaveTextContent("3. Additional recorded reply");
+    expect(screen.queryByTestId("dk-label-placeholder")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "other: show details" }));
+    expect(screen.getByTestId("dk-passport-sent")).toHaveTextContent("Sent · 0");
+    expect(screen.getByTestId("dk-passport-received")).toHaveTextContent("Received · 0");
   });
 });
 
@@ -696,11 +819,15 @@ describe("5. the copy button", () => {
   test("it clears its timer when it goes away", async () => {
     vi.useFakeTimers();
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.resolve() } });
+    // The button's own timer, not a count of every pending one: a stray timer from an earlier test made the count flaky in CI.
+    const set = vi.spyOn(globalThis, "setTimeout"), clear = vi.spyOn(globalThis, "clearTimeout");
     const { unmount } = render(<CopyButton text="x" />);
     await act(async () => { fireEvent.click(screen.getByTestId("copy-btn")); });
-    expect(vi.getTimerCount()).toBe(1); // the Copied -> Copy timer is pending
+    const own = set.mock.calls.findIndex(([, delay]) => delay === 1500);
+    expect(own).toBeGreaterThanOrEqual(0); // the Copied -> Copy timer is pending
     unmount();
-    expect(vi.getTimerCount()).toBe(0); // and it is cleared with the button
+    expect(clear).toHaveBeenCalledWith(set.mock.results[own].value); // and it is cleared with the button
+    set.mockRestore(); clear.mockRestore();
   });
   test("the button on a reply copies that reply's words and nothing else", async () => {
     const write = vi.fn(() => Promise.resolve());
@@ -1355,6 +1482,9 @@ describe("amendment 1: the evidence column is never blank before the first run",
 });
 
 describe("amendment 2: What to type is a drop-down (the prompt picker)", () => {
+  // A picked prompt types itself unless reduced motion is asked for; these tests read an instant fill (chatControls tests the typing).
+  beforeEach(() => { vi.stubGlobal("matchMedia", (query) => ({ matches: /reduced-motion/.test(query), media: query, addEventListener() {}, removeEventListener() {} })); });
+  afterEach(() => vi.unstubAllGlobals());
   const mk = (over = {}) => {
     const run = vi.fn(), away = vi.fn();
     const picker = { heading: "What to type · Banking", label: "Pick a prompt to run", groups: [
@@ -1536,12 +1666,21 @@ describe("amendment 3: the tall column (the CSS is pinned)", () => {
     expect(wide).toMatch(/\.agentcol__dock:not\(\[data-flow="console"\] \*\) \{[^}]*z-index: 2/);
     expect(wide).not.toMatch(/\.agentcol__dock:not\(\[data-flow="console"\] \*\) \{[^}]*position: sticky/);
   });
-  test("the desktop dock sizes to its content, with a height cap rather than a viewport-sized basis", () => {
+  test("no .agentcol__dock rule, in any media block or selector form, sets a max-height or an overflow (it hides Jump to latest)", () => {
+    const rules = [...cssText.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+      .filter(([, selectors]) => selectors.split(",").some((selector) => /\.agentcol__dock(?![\w-])/.test(selector) && !/\.agentcol__dock\s*>/.test(selector)));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const [, selectors, declarations] of rules) {
+      expect(declarations, selectors).not.toMatch(/(?:^|[\s;])max-height\s*:/);
+      expect(declarations, selectors).not.toMatch(/(?:^|[\s;])overflow(?:-x|-y)?\s*:/);
+    }
+  });
+  test("the desktop dock sizes to its content, with no height cap and no viewport-sized basis", () => {
     const desktopDock = [...wide.matchAll(/([^{}]+)\{([^}]*)\}/g)]
       .filter(([, selectors]) => selectors.split(",").some((selector) => selector.trim() === '.agentcol__dock:not([data-flow="console"] *)'))
       .map(([, , declarations]) => declarations).join("\n");
     expect(desktopDock).toMatch(/flex: 0 1 auto/);
-    expect(desktopDock).toMatch(/max-height: 50dvh/);
+    expect(desktopDock).not.toMatch(/max-height/);
     expect(desktopDock).not.toMatch(/flex: 0 1 (?!auto)/);
     expect(desktopDock).toMatch(/(?:^|\s)flex-basis: auto(?:;|$)/);
     expect(desktopDock).not.toMatch(/(?:^|\s)overflow(?:-x|-y)?\s*:/);
@@ -1617,6 +1756,18 @@ describe("amendment 3, follow-up: the newest turn is kept above the pinned dock 
   };
   const mk = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1, you: `q${i + 1}`, text: `a${i + 1}` }));
   const send = () => { const { rerender } = render(<AgentColumn agent={agent} turns={mk(1)} scrollKey="a" composer={{ kind: "chat", onSubmit() {} }} />); rerender(<AgentColumn agent={agent} turns={mk(2)} scrollKey="b" composer={{ kind: "chat", onSubmit() {} }} />); };
+  test("an embedded compact Console keeps the document still", () => {
+    layout({ top: 500, bottom: 640, dockTop: 580 });
+    const { rerender } = render(<div data-flow="console"><AgentColumn agent={agent} turns={mk(1)} scrollKey="a" composer={{ kind: "chat", onSubmit() {} }} /></div>);
+    rerender(<div data-flow="console"><AgentColumn agent={agent} turns={mk(2)} scrollKey="b" composer={{ kind: "chat", onSubmit() {} }} /></div>);
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+  test("the tall non-Console column still follows its newest reply into view", () => {
+    layout({ top: 500, bottom: 640, dockTop: 580 });
+    const { rerender } = render(<AgentColumn agent={agent} turns={mk(1)} scrollKey="a" composer={{ kind: "chat", onSubmit() {} }} />);
+    rerender(<AgentColumn agent={agent} turns={mk(2)} scrollKey="b" composer={{ kind: "chat", onSubmit() {} }} />);
+    expect(scrollBy).toHaveBeenCalled();
+  });
 
   test("a reply that ends below the dock's top edge scrolls the page by just what is hidden", () => {
     layout({ top: 500, bottom: 640, dockTop: 580 });
@@ -1808,5 +1959,34 @@ describe("Topology names follow the next run too", () => {
     const { rerender } = render(view(run(first)));
     rerender(view(run(second)));
     expect(screen.getByTestId("tp-node-idp").textContent).toMatch(after);
+  });
+});
+
+describe("the Console route fit keeps a small diagram large (the Reset control's pixel insets are not ratios)", () => {
+  // jsdom has no layout: a fake canvas with one short route, two actors and the Reset control at its top right.
+  const fakeCanvas = (width, height) => {
+    const rect = (left, top, w, h) => ({ left, top, width: w, height: h, right: left + w, bottom: top + h, x: left, y: top });
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: width }, clientHeight: { value: height } });
+    root.getBoundingClientRect = () => rect(0, 0, width, height);
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("class", "react-flow__edge-path");
+    path.getBBox = () => ({ x: 150, y: 20, width: 90, height: 20 });
+    const control = document.createElement("div"); control.className = "tp-reset-panel";
+    control.getBoundingClientRect = () => rect(width - 120, 12, 100, 36);
+    const node = (left) => { const n = document.createElement("div"); n.className = "react-flow__node"; n.getBoundingClientRect = () => rect(left, 40, 150, 60); return n; };
+    root.append(path, control, node(0), node(240));
+    return root;
+  };
+  test("a 1500 x 179 canvas with its Reset control fits a two-actor diagram at a readable zoom, never the 0.2 floor", async () => {
+    vi.useRealTimers(); // Direct RAF in the fit loop must not inherit a preceding suite's fake timers.
+    // Avoid waiting for a first browser paint: continuous jsdom suites may run wholly offscreen.
+    vi.stubGlobal("requestAnimationFrame", (callback) => setTimeout(() => callback(performance.now()), 0));
+    const written = [];
+    const flow = { getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: async (viewport) => { written.push(viewport); } };
+    const fitted = await fitConsoleRoutes(flow, fakeCanvas(1500, 179), { expectedPaths: 1, minZoom: 0.2 });
+    expect(fitted).toBe(true);
+    expect(written.at(-1).zoom).toBeGreaterThan(0.5);
+    vi.unstubAllGlobals();
   });
 });

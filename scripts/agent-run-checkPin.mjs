@@ -11,7 +11,7 @@ const sha = (file) => createHash('sha256').update(fs.readFileSync(file)).digest(
 const canonical = (rel) => typeof rel === 'string' && rel !== '' && !rel.startsWith('/') && !rel.includes('\\') && rel.split('/').every((p) => p !== '' && p !== '.' && p !== '..');
 
 export function pinText(sharedDir) {
-  return `# sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin in shared/agent-run: node checkPin.mjs --write\n${files(sharedDir).filter((name) => name !== 'agent-run.sha256').map((name) => `${sha(path.join(sharedDir, name))}  ${name}`).join('\n')}\n`;
+  return `# sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin in shared/agent-run: node checkPin.mjs --write\n${files(sharedDir).filter((name) => !['README.md', 'agent-run.sha256'].includes(name)).map((name) => `${sha(path.join(sharedDir, name))}  ${name}`).join('\n')}\n`;
 }
 
 function files(dir, prefix = '') {
@@ -26,6 +26,10 @@ export function checkPin(labRoot, { pinFile = PIN_FILE } = {}) {
   let root;
   try { root = fs.realpathSync(path.resolve(String(labRoot))); } catch { return [`${String(labRoot)}: the lab folder does not exist`]; }
   const dir = path.dirname(pinFile);
+  const tree = dir === '.' ? WEB_DIR : dir;
+  let treeRoot;
+  try { treeRoot = fs.realpathSync(path.join(root, tree)); } catch { return [`${tree}: the vendored tree does not exist`]; }
+  if (treeRoot !== root && !treeRoot.startsWith(`${root}${path.sep}`)) return [`${tree}: resolves outside the lab`];
   const pinPath = path.join(root, pinFile);
   let st; try { st = fs.lstatSync(pinPath); } catch { return [`${pinFile}: the pin file is missing`]; }
   if (!st.isFile() || st.isSymbolicLink()) return [`${pinFile}: the pin file is not a regular file`];
@@ -37,6 +41,7 @@ export function checkPin(labRoot, { pinFile = PIN_FILE } = {}) {
     if (pinned.has(rel)) { problems.push(`${pinFile}: ${rel} is pinned twice`); continue; }
     pinned.set(rel, hash);
   }
+  if (!pinned.size) problems.push(`${pinFile}: no vendored files are pinned`);
   for (const [rel, hash] of pinned) {
     // The web tree includes this helper so the canonical --write command travels with the
     // package. A lab runs that same file as scripts/agent-run-checkPin.mjs: one canonical
@@ -50,7 +55,7 @@ export function checkPin(labRoot, { pinFile = PIN_FILE } = {}) {
       if (sha(file) !== hash) problems.push(`${target}: modified (re-vendor it byte-for-byte from shared/agent-run/checkPin.mjs)`);
     }
   }
-  const known = new Set([...pinned.keys(), 'agent-run.sha256']);
+  const known = new Set([...pinned.keys(), 'agent-run.sha256', 'README.md']);
   const checkDir = path.join(root, WEB_DIR);
   const actual = fs.existsSync(checkDir) ? files(checkDir) : [];
   for (const rel of actual) if (!known.has(rel)) problems.push(`${WEB_DIR}/${rel}: is not in the pin file (nothing else may live beside the vendored files)`);

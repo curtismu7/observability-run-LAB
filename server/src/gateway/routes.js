@@ -175,9 +175,10 @@ export function createGatewayRouter({ getMode = () => 'mock', env = process.env,
 
   // Only a name that is NOT in this caller's listing is sent: this route tests the refusal, it never runs a listed tool.
   router.post('/real/call', json, realWrap(async (req, res) => {
+    // A preset outside this one export is a local refusal, even when Real is not configured.
+    if (req.body?.tool !== 'flights__export_all_bookings') return bad(res, 'the only Real tools/call allowed here is flights__export_all_bookings', 400, 'tool_not_allowed', NO_RUN);
     const cfg = realGate(req, res, ['app', 'caller', 'tool', 'confirm']);
     if (!cfg) return;
-    if (!real.isTool(req.body.tool)) return bad(res, 'tool is not a well-formed tool name', 400, 'bad_request', NO_RUN);
     if (req.body.confirm !== true) return bad(res, 'confirm must be true: this sends a real tools/call to the gateway', 400, 'bad_request', NO_RUN);
     // The listing is a real exchange with the gateway, so a run begins with it even when the call is then not sent.
     const run = runs.begin('call', req.body.caller, req.body.app);
