@@ -28,7 +28,9 @@ export const useContainerFit = (fitView) => {
     if (typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(([entry]) => {
       const nextWidth = entry.contentRect.width, nextHeight = entry.contentRect.height;
-      if (width !== undefined && (width !== nextWidth || height !== nextHeight)) fit();
+      // An actor-only supplied graph has no route effect to trigger its first fit.
+      // Fit the first measured canvas too, then retain the change-only behavior.
+      if (width === undefined || width !== nextWidth || height !== nextHeight) fit();
       width = nextWidth; height = nextHeight;
     });
     observer.observe(node);
@@ -60,7 +62,6 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
   const { fitView } = useReactFlow();
   const canvas = useContainerFit(fitView);
   const [open, setOpen] = useState(null);
-  const [detailMode, setDetailMode] = useState("hop");
   const [resetKey, setResetKey] = useState(0);
   const [replaySignal, setReplaySignal] = useState(0);
   const seenSteps = useMemo(() => stepsOf(hops, shown.length), [hops, shown.length]);
@@ -69,7 +70,7 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
   const latest = seenSteps.at(-1);
   const currentStep = latest ? steps.findIndex((hop) => hop.n === latest.n) : -1;
   const tone = toneOf(latest);
-  const positions = useMemo(() => positionsForFlow(cast, narrow), [cast, narrow]);
+  const positions = useMemo(() => positionsForFlow(cast, narrow, steps), [cast, narrow]); // eslint-disable-line react-hooks/exhaustive-deps -- cast changes when an actor joins
   // The names are part of the key: the next run can have the same actors and be Mock where this one was Real, or the other way round.
   const names = cast.map((id) => actorLabel(id, ranReal(hops, id))).join("\0");
   const initialNodes = useMemo(() => cast.map((id) => ({
@@ -97,16 +98,15 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
   // Preserve the actor through a skip/self-hop so the detail does not disappear while its rail frame is selected.
   const selectedHop = shown.find((hop) => hop.n === selected) || shown.findLast?.((hop) => hop.n <= selected) || shown.at(-1);
   const [selectedActor, setSelectedActor] = useState(null);
-  useEffect(() => { setSelectedActor(null); setDetailMode("hop"); }, [runKey]);
-  useEffect(() => { if (selectedHop && detailMode === "hop") setOpen(null); }, [selectedHop?.n, detailMode]);
+  useEffect(() => { setSelectedActor(null); setOpen(null); }, [runKey]);
 
   const openActor = useCallback((id) => {
     const hop = [...shown].reverse().find((candidate) => candidate.from === id || candidate.to === id);
-    setSelectedActor(id); setOpen((current) => current === id ? null : id); setDetailMode("box");
+    setSelectedActor(id); setOpen((current) => current === id ? null : id);
     if (hop) onSelect?.(hop.n);
   }, [shown, onSelect]);
   const selectHop = useCallback((id) => {
-    setDetailMode("hop"); setOpen(null); onSelect?.(Number(String(id).replace(/^h/, "")));
+    setOpen(null); onSelect?.(Number(String(id).replace(/^h/, "")));
   }, [onSelect]);
 
   const nodes = flowNodes.map((node) => ({
@@ -141,7 +141,7 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
     dim: !seenSteps.some((candidate) => candidate.n === hop.n), selected: selectedHop?.n === hop.n,
     style: { "--lane": stepStroke(hop) }, prefer: reply(steps, index) ? 16 : hasReply(steps, index) ? -16 : 0 }));
   const actions = useMemo(() => ({
-    open: (id) => openActor(id), close: () => { setOpen(null); setSelectedActor(null); setDetailMode("hop"); },
+    open: (id) => openActor(id), close: () => { setOpen(null); setSelectedActor(null); },
     link: (id) => { const url = new URL(window.location.href); url.searchParams.set("box", id); return url.toString(); },
   }), [openActor]);
 
@@ -170,15 +170,10 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
         </div>
       </PassportActions.Provider>
       <aside className="reel-vertical flow-rail" aria-label="Flow step rail" data-testid="flow-rail">
-        <MovieReel hops={shown} selected={selectedHop?.n} onSelect={(n) => { setDetailMode("hop"); setOpen(null); onSelect?.(n); }} strip />
+        <MovieReel hops={shown} selected={selectedHop?.n} onSelect={(n) => { setOpen(null); onSelect?.(n); }} strip />
       </aside>
       {selectedHop && <div className="flow-detail" data-testid="flow-detail">
-        <div className="flow-detail__switch" role="group" aria-label="Flow detail">
-          <button type="button" aria-pressed={detailMode === "hop" ? "true" : "false"} onClick={() => { setDetailMode("hop"); setOpen(null); }}>Hop</button>
-          <button type="button" aria-pressed={detailMode === "box" ? "true" : "false"} onClick={() => openActor(selectedActor || selectedHop.to)}>Box</button>
-        </div>
-        {detailMode === "box" && open ? <p className="ev-muted">The selected actor's raw evidence is open in the diagram. Close it to return to this hop.</p>
-          : <StepDetailPanel hops={shown} selected={selectedHop.n} onSelect={onSelect} onClose={onCloseDetail} hot={["decision", "outcome", "error"]} JsonView={JsonView} labId={labId} />}
+        <StepDetailPanel hops={shown} selected={selectedHop.n} onSelect={onSelect} onClose={onCloseDetail} hot={["decision", "outcome", "error"]} JsonView={JsonView} labId={labId} />
       </div>}
     </div>
   );

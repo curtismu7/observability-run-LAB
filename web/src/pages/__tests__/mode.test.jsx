@@ -16,6 +16,8 @@ const NOT_SET = "Real is not configured: no gateway URL. Set OBSRUN_GW_URL, OBSR
 const modeSelect = () => screen.getByTestId("mode-seg");
 const modeValue = () => modeSelect().querySelector('[aria-pressed="true"]').textContent;
 const setMode = (source) => fireEvent.click(screen.getByTestId(`mode-${source}`));
+const openSheet = () => { if (!screen.queryByTestId("menu-sheet")) fireEvent.click(screen.getByTestId("menu-button")); };
+const sheetView = (label) => { openSheet(); return screen.getByTestId("menu-sheet").querySelector(`[data-testid="extra-view-switch-sheet"]`) || screen.getByRole("button", { name: label }); };
 
 async function mount({ info, modeReply, gateway, ...overrides } = {}) {
   if (info) overrides["GET /api/info"] = () => info;
@@ -61,14 +63,17 @@ describe("rule 19: the Mock/Real toggle", () => {
 
   it("keeps Console/Details navigation available after the real header Reset", async () => {
     await mount({ info: MOCK_INFO });
-    fireEvent.click(await screen.findByRole("button", { name: "Show details" }));
+    fireEvent.click(sheetView("Show details"));
     await waitFor(() => expect(document.getElementById("agent-page")?.contains(document.getElementById("main"))).toBe(true));
-    expect(screen.getByRole("button", { name: "Console view" })).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("reset"));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Console view" })).toBeInTheDocument());
+    openSheet();
+    expect(screen.getByTestId("extra-view-switch-sheet")).toHaveTextContent("Console view");
+    fireEvent.click(screen.getByTestId("sheet-reset"));
+    openSheet();
+    expect(screen.getByTestId("extra-view-switch-sheet")).toHaveTextContent("Console view");
     expect(screen.queryByTestId("turn-answer-text")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Console view" }));
-    expect(screen.getByRole("button", { name: "Show details" })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("extra-view-switch-sheet"));
+    openSheet();
+    expect(screen.getByTestId("extra-view-switch-sheet")).toHaveTextContent("Show details");
   });
 
   it("the real header Reset cancels a pending Real confirmation without sending it", async () => {
@@ -77,8 +82,9 @@ describe("rule 19: the Mock/Real toggle", () => {
     await waitFor(() => expect(sent("GET /api/gateway/real")).toHaveLength(1));
     await act(async () => { fireEvent.click(screen.getByTestId("mode-modal-ok")); });
     await waitFor(() => expect(screen.queryByTestId("mode-modal")).toBeNull());
-    await act(async () => { fireEvent.change(screen.getByRole("combobox", { name: "Category" }), { target: { value: "Change a booking" } }); });
-    await act(async () => { fireEvent.click(screen.getByTestId("console-prompt-book")); });
+    await act(async () => { fireEvent.change(screen.getByRole("combobox", { name: "Category" }), { target: { value: "Try a case that stops" } }); });
+    await act(async () => { fireEvent.click(screen.getByTestId("console-prompt-hidden")); });
+    await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue("export every booking on file"));
     await act(async () => { fireEvent.click(screen.getByTestId("composer-send")); });
     await screen.findByRole("dialog", { name: "Confirm the Real tools/call" });
     expect(sent("POST /api/gateway/real/call")).toHaveLength(0);
@@ -90,15 +96,16 @@ describe("rule 19: the Mock/Real toggle", () => {
     await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue(""));
     await act(async () => {});
     expect(sent("POST /api/gateway/real/call")).toHaveLength(0);
-    expect(screen.getByRole("button", { name: "Show details" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    expect(sheetView("Show details")).toHaveTextContent("Show details");
+    fireEvent.click(screen.getByTestId("extra-view-switch-sheet"));
     await waitFor(() => expect(screen.getByTestId("agent-status")).toHaveTextContent("Ready"));
     expect(screen.getByTestId("ro-empty")).toHaveTextContent("Nothing has run yet");
     expect(screen.getAllByTestId("agent-run")).toHaveLength(1);
     expect(document.querySelector(".ca-agent-host .ca-agent-host")).toBeNull();
-    fireEvent.click(screen.getByTestId("reset"));
+    openSheet();
+    fireEvent.click(screen.getByTestId("sheet-reset"));
     expect(screen.queryByRole("dialog", { name: "Confirm the Real tools/call" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Console view" }));
+    fireEvent.click(sheetView("Console view"));
     expect(screen.getByTestId("composer-input")).toHaveValue("");
     expect(sent("POST /api/gateway/real/call")).toHaveLength(0);
   });
@@ -162,9 +169,11 @@ describe("shell bar (STANDALONE-UI-PATTERNS sections 1 and 2)", () => {
     await mount({ info: MOCK_INFO, modeReply: REAL_INFO });
     const bar = document.querySelector("header.shell-bar");
     expect(bar).not.toBeNull();
-    expect(bar.querySelector(".shell-brand h1")).toHaveTextContent("Ping Air observability run lab");
+    expect(bar).toHaveClass("shell-bar--std");
+    expect(screen.getByTestId("shell-brand")).toHaveAttribute("title", "Ping Air observability run lab");
+    expect(bar.querySelector(".shell-bar__in")).not.toBeNull();
     expect(screen.getByTestId("mode-badge")).toHaveTextContent("Mock");
-    expect(bar.querySelector('.shell-nav a[aria-current="page"]')).toHaveTextContent("Agent run");
+    expect(bar.querySelector('.shell-bar__nav a[aria-current="page"]')).toHaveTextContent("Agent run");
     expect(bar.querySelector("[data-testid=top-menu]")).toHaveClass("shell-right");
     // The single persistent layout is attached to Console's AgentSlot inside
     // its main landmark; only the Details view owns no additional layout.
@@ -177,7 +186,7 @@ describe("shell bar (STANDALONE-UI-PATTERNS sections 1 and 2)", () => {
     expect(document.getElementById("agent-page").firstElementChild).toBe(screen.getByTestId("release-banner"));
     fireEvent.click(screen.getByRole("link", { name: "Limits" }));
     const limitsMain = screen.getByRole("main");
-    expect(bar.querySelector('.shell-nav a[aria-current="page"]')).toHaveTextContent("Limits");
+    expect(bar.querySelector('.shell-bar__nav a[aria-current="page"]')).toHaveTextContent("Limits");
     expect(limitsMain.firstElementChild).toBe(screen.getByTestId("release-banner"));
     setMode("real");
     await waitFor(() => expect(screen.getByTestId("mode-badge")).toHaveTextContent("Real"));

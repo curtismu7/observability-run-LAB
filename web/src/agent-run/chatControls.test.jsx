@@ -7,6 +7,8 @@ import AgentColumn from "./AgentColumn";
 import AgentRunLayout from "./AgentRunLayout";
 import Beat from "./Beat";
 import EvidenceColumn from "./EvidenceColumn";
+import { STARTUP_GREETING } from "./startupGreeting";
+import { AgentPresetContext } from "./AgentSlot";
 
 // A wide page (900px and up): a harness may stub matchMedia as never matching, which would hide Float and the resize bar.
 const realMatchMedia = window.matchMedia;
@@ -35,7 +37,7 @@ function Lab({ start = [done], held = false, deny, approve = vi.fn(), onStartOve
   return (
     <AgentRunLayout labId={labId} onStartOver={clear} heldAt={heldAt} denyHeld={denyHeld}
       agent={<AgentColumn agent={agent} status={hold ? "held" : busy ? "running" : "done"} beat={beat} turns={turns}
-        starter={{ title: "Hi, I move refunds", blurb: "Pick a prompt" }} chips={{ label: "Try one", items: [{ id: "a", text: "refund $5", onPick: () => {} }] }}
+        starter={{ title: "Hi, I move refunds", blurb: "Pick a prompt", greeting: false }} chips={{ label: "Try one", items: [{ id: "a", text: "refund $5", onPick: () => {} }] }}
         composer={{ kind: "chat", running: busy, onSubmit: (t) => setTurns((x) => [...x, { id: x.length + 1, you: t, text: "ok", steps: [H(1)] }]) }} {...extra} />}
       evidence={noEvidence ? null : ev(turns.length ? [H(1)] : [])} />
   );
@@ -137,6 +139,119 @@ describe("Opt-in multi-line composer", () => {
     expect(pick).not.toHaveBeenCalled();
   });
 
+  test("a pick is typed into the box a few characters at a time, then sent once; editing it calls the send off", () => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn();
+      const groups = [{ label: "Prompts", items: [{ id: "a", text: "book me a seat", onPick: vi.fn() }] }];
+      render(<AgentColumn agent={agent} turns={[]} picker={{ label: "All prompts", fillInput: true, groups }} composer={{ kind: "chat", onSubmit: send }} />);
+      const input = screen.getByTestId("composer-input");
+      fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      expect(input).toHaveValue("");
+      act(() => { vi.advanceTimersByTime(25); });
+      expect(input).toHaveValue("b");
+      fireEvent.submit(input.closest("form"));
+      expect(send).not.toHaveBeenCalled(); // half typed
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(input).toHaveValue("book me a seat");
+      expect(send).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(700); });
+      expect(send).toHaveBeenCalledExactlyOnceWith("book me a seat");
+      fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      act(() => { vi.advanceTimersByTime(50); });
+      // The first edit completes the requested words; further typing is an ordinary editable draft.
+      fireEvent.change(input, { target: { value: "mine" } });
+      expect(input).toHaveValue("book me a seat");
+      fireEvent.change(input, { target: { value: "b" } });
+      // Continued editing stays editable; only deliberate Send may submit the edited draft.
+      expect(input).toHaveValue("b");
+      fireEvent.submit(input.closest("form"));
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(send).toHaveBeenLastCalledWith("b");
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(input).toHaveValue("");
+      expect(send).toHaveBeenCalledTimes(2);
+    } finally {
+      window.matchMedia = before;
+      vi.useRealTimers();
+    }
+  });
+
+  test("mounted Console preset: an interrupted typewriter fill becomes an ordinary draft sent only by deliberate Enter", () => {
+    vi.useFakeTimers();
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
+    const send = vi.fn();
+    const preset = { id: 1, text: "book me a seat", cancel: vi.fn(), done: vi.fn() };
+    const { rerender } = render(<AgentPresetContext.Provider value={preset}><AgentRunLayout view="console" agent={<AgentColumn agent={agent} turns={[]} composer={{ kind: "chat", multiLine: true, onSubmit: send }} />} evidence={null} /></AgentPresetContext.Provider>);
+    const input = screen.getByTestId("composer-input");
+    act(() => { vi.advanceTimersByTime(50); });
+    expect(input.value).not.toBe("book me a seat");
+    fireEvent.change(input, { target: { value: `${input.value}x` } });
+    expect(input).toHaveValue("book me a seat");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(send).toHaveBeenCalledExactlyOnceWith("book me a seat");
+    rerender(<AgentPresetContext.Provider value={null}><AgentRunLayout view="console" agent={<AgentColumn agent={agent} turns={[]} composer={{ kind: "chat", multiLine: true, onSubmit: send }} />} evidence={null} /></AgentPresetContext.Provider>);
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(send).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+
+  test("an approval that opens during a preset fill keeps the full draft editable without an automatic Send", () => {
+    vi.useFakeTimers();
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
+    try {
+      const send = vi.fn();
+      const preset = { id: 1, text: "book me a seat", cancel: vi.fn(), done: vi.fn() };
+      const page = (beat = null) => <AgentPresetContext.Provider value={preset}><AgentRunLayout view="console" agent={<AgentColumn agent={agent} turns={[]} beat={beat} composer={{ kind: "chat", onSubmit: send }} />} evidence={null} /></AgentPresetContext.Provider>;
+      const { rerender } = render(page());
+      const input = screen.getByTestId("composer-input");
+      act(() => { vi.advanceTimersByTime(50); });
+      expect(input.value.length).toBeGreaterThan(0);
+      expect(input.value.length).toBeLessThan(preset.text.length);
+      rerender(page(<Beat title="Approve the trip?" onApprove={() => {}} onDeny={() => {}} />));
+      expect(input).toHaveValue(preset.text);
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(send).not.toHaveBeenCalled();
+      fireEvent.change(input, { target: { value: "my own question" } });
+      expect(input).toHaveValue("my own question");
+      // An open approval deliberately blocks even a manual Send, and changes nothing.
+      fireEvent.submit(input.closest("form"));
+      expect(send).not.toHaveBeenCalled();
+      rerender(page());
+      fireEvent.submit(input.closest("form"));
+      expect(send).toHaveBeenCalledExactlyOnceWith("my own question");
+    } finally { vi.useRealTimers(); }
+  });
+
+  test("history and suggestion edits interrupt a pending pick exactly like typing", () => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn();
+      render(<AgentColumn agent={agent} turns={[{ id: 1, you: "earlier" }]} picker={{ label: "All prompts", fillInput: true, groups: [{ label: "Prompts", items: [{ id: "a", text: "book me a seat" }] }] }} composer={{ kind: "chat", onSubmit: send, suggestions: { items: [{ id: "b", text: "a different suggestion" }] } }} />);
+      const input = screen.getByTestId("composer-input");
+      const choose = () => fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      choose();
+      act(() => { vi.advanceTimersByTime(50); });
+      fireEvent.keyDown(input, { key: "ArrowUp" });
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(input).toHaveValue("earlier");
+      expect(send).not.toHaveBeenCalled();
+      choose();
+      act(() => { vi.advanceTimersByTime(50); });
+      fireEvent.change(screen.getByTestId("prompt-suggestions"), { target: { value: "b" } });
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(input).toHaveValue("a different suggestion");
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      window.matchMedia = before;
+      vi.useRealTimers();
+    }
+  });
+
   test("the ordinary composer remains a one-line input", () => {
     render(<AgentColumn agent={agent} turns={[]} composer={{ kind: "chat", onSubmit() {} }} />);
     expect(screen.getByTestId("composer-input").tagName).toBe("INPUT");
@@ -166,9 +281,28 @@ describe("Start over", () => {
     expect(screen.getByTestId("starters")).toHaveTextContent("Hi, I move refunds");
     expect(screen.getByTestId("wtt")).toBeInTheDocument();
     expect(screen.getByTestId("start-over-announce")).toHaveTextContent("Started over");
+    cleanup();
+    render(<Lab onStartOver={f} extra={{ starter: { title: "Other fixture", blurb: "Pick a prompt" } }} />);
+    act(() => { startOver().native(); });
+    await settle();
+    expect(screen.getByTestId("starters")).toHaveTextContent(STARTUP_GREETING);
+    expect(screen.queryByText("refund $5", { selector: ".turn__said" })).toBeNull();
     expect(document.activeElement).toBe(screen.getByTestId("composer-input"));
     expect(screen.queryByTestId("start-over")).toBeNull();
   });
+  test("a rejected lab reset preserves a controlled draft, local chat and the success announcement", async () => {
+    let draft = "Keep this draft";
+    const reset = vi.fn().mockRejectedValue(new Error("reset failed"));
+    render(<AgentColumn agent={agent} turns={[done]} onStartOver={reset}
+      composer={{ kind: "chat", value: draft, onChange: (value) => { draft = value; }, onSubmit: () => {} }} />);
+    act(() => { startOver().native(); });
+    await settle();
+    expect(reset).toHaveBeenCalledOnce();
+    expect(screen.getByTestId("composer-input")).toHaveValue("Keep this draft");
+    expect(screen.getByText("refund $5", { selector: ".turn__said" })).toBeInTheDocument();
+    expect(screen.getByTestId("start-over-announce")).toBeEmptyDOMElement();
+  });
+
   test("each Start over bumps the generation", async () => {
     const f = vi.fn();
     render(<Lab onStartOver={f} />);

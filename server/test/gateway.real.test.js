@@ -3,7 +3,10 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import test from 'node:test';
+import express from 'express';
 import { readRefusal, realConfig } from '../src/gateway/real.js';
+import { createGatewayRouter } from '../src/gateway/routes.js';
+import { startHttpServer } from '../src/index.js';
 import { startApp } from './helpers.js';
 import { consoleDataOf } from '../../web/src/agent-run-tab/consoleData.js';
 
@@ -13,6 +16,7 @@ const KEY_A = ['lab', 'traveller', 'key', '0123456789'].join('-');
 const KEY_B = ['lab', 'kiosk', 'key', '9876543210'].join('-');
 
 // Apps: full lists three tools for A and one for B; limited lists one; none refuses at initialize.
+const EXPORT = 'flights__export_all_bookings';
 const LISTS = { full: { [KEY_A]: ['crm__find', 'crm__export', 'wiki__search'], [KEY_B]: ['wiki__search'] }, limited: { [KEY_A]: ['crm__find'], [KEY_B]: ['crm__find'] } };
 
 async function startStub() {
@@ -25,14 +29,16 @@ async function startStub() {
       const app = req.url.split('/')[1];
       if (req.method === 'DELETE') { res.writeHead(200).end(); return; }
       const msg = JSON.parse(body || '{}');
-      seen.push({ app, method: msg.method, name: msg.params?.name });
+      seen.push({ app, method: msg.method, name: msg.params?.name, arguments: msg.params?.arguments });
       const reply = (o) => { res.writeHead(200, { 'content-type': 'application/json', 'mcp-session-id': 's1' }); res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, ...o })); };
       if (![KEY_A, KEY_B].includes(key)) { res.writeHead(401).end(`unauthorized ${key}`); return; }
       if (app === 'none') { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32600, message: 'request refused by policy' } })); return; }
       if (msg.method === 'initialize') return reply({ result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'stub' } } });
       if (msg.id === undefined) { res.writeHead(202).end(); return; }
       if (msg.method === 'tools/list') return reply({ result: { tools: LISTS[app][key].map((name) => ({ name, description: `tool ${name}` })) } });
-      if (msg.method === 'tools/call') return reply({ error: { code: -32600, message: `"${msg.params.name}" is not exposed by this aggregate (caller ${key})` } });
+      if (msg.method === 'tools/call') {
+        return reply({ error: { code: -32600, message: `"${msg.params.name}" is not exposed by this aggregate (caller ${key})` } });
+      }
       return reply({ error: { code: -32601, message: 'no' } });
     });
   });
@@ -49,6 +55,28 @@ async function withReal(extra, fn) {
 const noKeys = (r) => { assert.ok(!r.text.includes(KEY_A) && !r.text.includes(KEY_B), 'a key reached the response'); return r; };
 const real = (app) => app.call('POST', '/api/mode', { source: 'real' });
 const mock = (app) => app.call('POST', '/api/mode', { source: 'mock' });
+
+test('an unsupported Real call is refused before a settings lookup or run', async () => {
+  const router = createGatewayRouter({
+    getMode: () => 'real',
+    real: { load: () => { throw new Error('settings lookup reached'); } },
+    runs: { begin: () => { throw new Error('run reached'); } },
+  });
+  const app = express();
+  app.use((req, _res, next) => { req.headers.origin = 'test.local'; next(); }, router);
+  const srv = await startHttpServer({ app, host: '127.0.0.1', port: 0 });
+  try {
+    const r = await fetch(`http://127.0.0.1:${srv.port}/real/call`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Host: 'test.local' },
+      body: JSON.stringify({ tool: 'flights__book_flight', confirm: true }),
+    });
+    assert.equal(r.status, 400);
+    const answer = await r.json();
+    assert.equal(answer.error, 'tool_not_allowed');
+    assert.equal(answer.run, null);
+  } finally { await srv.close(); }
+});
 
 test('GET /api/gateway/real names apps and callers, never a key', T, async () => {
   await withReal({}, async (app) => {
@@ -85,24 +113,33 @@ test('list: each app and caller gets the gateway\'s own listing; a refusal is re
   });
 });
 
-test('call: a hidden name is sent and its refusal comes back scrubbed of the key', T, async () => {
+test('call: only the confirmed export name is sent and its refusal comes back scrubbed of the key', T, async () => {
   await withReal({}, async (app, stub) => {
     await real(app);
-    const r = noKeys(await app.call('POST', '/api/gateway/real/call', { app: 'limited', caller: 'traveller', tool: 'crm__export', confirm: true }));
+    for (const tool of ['crm__export', 'flights__book_flight', 'hidden__admin']) {
+      const blocked = await app.call('POST', '/api/gateway/real/call', { app: 'limited', caller: 'traveller', tool, confirm: true });
+      assert.equal(blocked.status, 400);
+      assert.equal(blocked.json.error, 'tool_not_allowed');
+    }
+    assert.ok(!stub.seen.some((s) => s.method === 'tools/call'), 'an arbitrary hidden name reached the gateway');
+    const r = noKeys(await app.call('POST', '/api/gateway/real/call', { app: 'limited', caller: 'traveller', tool: EXPORT, confirm: true }));
     assert.equal(r.status, 200);
     assert.equal(r.json.ok, false);
     assert.equal(r.json.refusal.layer, 'tool-filter');
     assert.match(r.json.refusal.message, /\[redacted\]/);
-    assert.ok(stub.seen.some((s) => s.method === 'tools/call' && s.name === 'crm__export'));
+    const realCalls = stub.seen.filter((s) => s.method === 'tools/call');
+    assert.equal(realCalls.length, 1);
+    assert.equal(realCalls[0].name, EXPORT);
+    assert.deepEqual(realCalls[0].arguments, {}, 'the confirmed export sends exactly the framed empty arguments object');
   });
 });
 
 test('Console data is the same Real run the stub-backed route returned', T, async () => {
   await withReal({}, async (app) => {
     await real(app);
-    const r = noKeys(await app.call('POST', '/api/gateway/real/call', { app: 'limited', caller: 'traveller', tool: 'crm__export', confirm: true }));
+    const r = noKeys(await app.call('POST', '/api/gateway/real/call', { app: 'limited', caller: 'traveller', tool: EXPORT, confirm: true }));
     assert.equal(r.json.trace.source, 'real');
-    const data = consoleDataOf(r.json, { tool: 'crm__export' });
+    const data = consoleDataOf(r.json, { tool: EXPORT });
     assert.ok(!JSON.stringify(data).includes(KEY_A) && !JSON.stringify(data).includes(KEY_B), 'a key reached the Console data');
     assert.equal(data.run.mode, 'real');
     assert.equal(data.run.runId, r.json.run.id);
@@ -119,8 +156,13 @@ test('call: a listed tool is never sent from this page; confirm, app, caller and
   await withReal({}, async (app, stub) => {
     await real(app);
     const listed = await app.call('POST', '/api/gateway/real/call', { app: 'full', caller: 'traveller', tool: 'crm__find', confirm: true });
-    assert.equal(listed.status, 409);
-    assert.equal(listed.json.error, 'listed_tool');
+    assert.equal(listed.status, 400, 'an arbitrary listed name is rejected before any request, rather than looked up');
+    assert.equal(listed.json.error, 'tool_not_allowed');
+    assert.ok(!stub.seen.some((s) => s.method === 'tools/call'));
+    const exportWithoutConfirmation = await app.call('POST', '/api/gateway/real/call', { app: 'full', caller: 'traveller', tool: EXPORT });
+    assert.equal(exportWithoutConfirmation.status, 400);
+    assert.equal(exportWithoutConfirmation.json.error, 'bad_request');
+    assert.match(exportWithoutConfirmation.json.message, /confirm must be true/);
     assert.ok(!stub.seen.some((s) => s.method === 'tools/call'));
     assert.equal((await app.call('POST', '/api/gateway/real/call', { app: 'full', caller: 'traveller', tool: 'crm__nope' })).status, 400);
     assert.equal((await app.call('POST', '/api/gateway/real/call', { app: 'other', caller: 'traveller', tool: 'x', confirm: true })).status, 400);

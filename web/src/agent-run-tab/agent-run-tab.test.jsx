@@ -1,8 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useEffect, useState } from "react";
-import AgentRunTab from "./AgentRunTab.jsx";
+import AgentRunTab, { send } from "./AgentRunTab.jsx";
 import agentGraph from "../../../diagrams/agent-run.json";
 
 // The tab's contract: the agent column sends a request, the evidence column draws the hops, the reply is derived from the
@@ -83,22 +84,17 @@ const presetButton = (id) => {
 };
 
 describe("Agent run tab", () => {
-  test("starter first; a preset fills and focuses an editable draft that only Send runs", async () => {
+  test("starter first; an ordinary mounted preset fills then sends once, unless editing cancels it", async () => {
+    const user = userEvent.setup();
     post.mockResolvedValueOnce({ ok: true, status: 200, data: { hops: OK_HOPS, run: { id: "call-1" } } });
+    post.mockResolvedValueOnce({ ok: true, status: 200, data: { hops: OK_HOPS, run: { id: "call-2" } } });
     render(<ExternalShell />);
-    expect(screen.getByTestId("starters")).toHaveTextContent("travel-assistant at Ping Air");
+    expect(screen.getByTestId("starters")).toHaveTextContent("Welcome to Ping Air Agent, how can I help?");
     expect(screen.queryByText("What to type")).toBeNull();
     expect(screen.getByRole("combobox", { name: "Category" })).toHaveTextContent("Look up a trip");
     const preset = presetButton("book");
-    fireEvent.click(preset);
-    expect(post).not.toHaveBeenCalled();
-    expect(screen.getByTestId("composer-input")).toHaveValue("book a business seat to Denver for $380");
-    await waitFor(() => expect(screen.getByTestId("console-prompt-book")).toHaveAttribute("aria-pressed", "true"));
-    fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "reserve flight PA 216 for Elena" } });
-    await waitFor(() => expect(screen.getByTestId("console-prompt-book")).toHaveAttribute("aria-pressed", "false"));
-    fireEvent.click(screen.getByTestId("console-prompt-book"));
-    await waitFor(() => expect(screen.getByTestId("console-prompt-book")).toHaveAttribute("aria-pressed", "true"));
-    fireEvent.click(screen.getByTestId("composer-send"));
+    await user.click(preset);
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     expect(post).toHaveBeenCalledWith("/api/gateway/call", expect.objectContaining({ tool: "flights__book_flight", caller: "agent" }));
     expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent("simulated result for flights__book_flight");
     await waitFor(() => expect(screen.getByTestId("console-progress-status")).toHaveAttribute("data-state", "complete"));
@@ -107,6 +103,10 @@ describe("Agent run tab", () => {
     expect(agentGraph.edges.find((edge) => edge.id === "h4")).toMatchObject({ source: "agent", target: "browser" });
     expect(actualEdges.find((edge) => edge.id === "h4")).toMatchObject({ source: "agent", target: "browser" });
     expect(actualEdges.find((edge) => edge.id === "h4").className).not.toContain("tp-edge--future");
+    // A subsequent ordinary mounted preset keeps the visible-fill-then-existing-Send path; no direct onFill bypass.
+    await user.click(screen.getByTestId("console-prompt-book"));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    await screen.findByTestId("console-progress-status");
     fireEvent.click(within(screen.getByTestId("test-shell-controls")).getByRole("button", { name: "Show details" }));
     await waitFor(() => expect(screen.getByTestId("verdict-banner")).toBeInTheDocument());
     expect(screen.getByTestId("verdict-banner")).toHaveTextContent("ALLOWED");
@@ -133,7 +133,8 @@ describe("Agent run tab", () => {
   test("a held reveal keeps Send and form submission blocked in Details", async () => {
     post.mockResolvedValue({ ok: true, status: 200, data: { hops: [HOP(1, { verdict: "held", fact: "Waiting for approval" })], run: { id: "call-held" } } });
     render(<ExternalShell />);
-    fireEvent.click(presetButton("book"));
+    fireEvent.click(presetButton("hidden"));
+    await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue("export every booking on file"));
     fireEvent.click(screen.getByTestId("composer-send"));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByTestId("console-progress-status")).toHaveAttribute("data-state", "held"));
@@ -151,7 +152,8 @@ describe("Agent run tab", () => {
   test("stepping back from an unresolved hold does not release Send or form submission", async () => {
     post.mockResolvedValue({ ok: true, status: 200, data: { hops: [HOP(1, { verdict: "held", fact: "Waiting for approval" })], run: { id: "call-held-back" } } });
     render(<ExternalShell />);
-    fireEvent.click(presetButton("book"));
+    fireEvent.click(presetButton("hidden"));
+    await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue("export every booking on file"));
     fireEvent.click(screen.getByTestId("composer-send"));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByTestId("console-progress-status")).toHaveAttribute("data-state", "held"));
@@ -169,82 +171,83 @@ describe("Agent run tab", () => {
     expect(post).toHaveBeenCalledTimes(1);
   });
 
-  test("Real uses its app-scoped listing, then only an explicitly confirmed hidden-name call with no arguments", async () => {
+  test("a failed hold denial leaves Reset usable on a deliberate second attempt", async () => {
+    post.mockResolvedValue({ ok: true, status: 200, data: { hops: [HOP(1, { verdict: "held", fact: "Waiting for approval" })], run: { id: "call-deny-reset" } } });
+    render(<ExternalShell />);
+    fireEvent.click(presetButton("trips"));
+    fireEvent.click(screen.getByTestId("composer-send"));
+    await waitFor(() => expect(screen.getByTestId("console-progress-status")).toHaveAttribute("data-state", "held"));
+    fireEvent(window, new CustomEvent("lab:top-menu-reset"));
+    await screen.findByText(/held call could not be denied/i);
+    fireEvent(window, new CustomEvent("lab:top-menu-reset"));
+    await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue(""));
+    expect(screen.queryByTestId("console-progress-status")).toBeNull();
+    expect(screen.getByTestId("starters")).toBeInTheDocument();
+  });
+
+  test("Real calls only the explicitly confirmed export with no arguments, without a listing request", async () => {
     vi.mocked(get).mockImplementation(async (url) => url === "/api/gateway/real"
       ? { ok: true, status: 200, data: { available: true, apps: ["limited"], callers: [{ id: "traveller", label: "Traveller" }] } }
       : { ok: true, status: 200, data: { record: { layers: [] }, partial: false, notes: [] } });
-    post.mockResolvedValueOnce({ ok: true, status: 200, data: { hops: OK_HOPS, run: { id: "list-real" }, trace: { source: "real" } } });
     render(<ExternalShell mode="real" />);
     await waitFor(() => expect(get).toHaveBeenCalledWith("/api/gateway/real"));
-    fireEvent.click(presetButton("trips"));
-    await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue("show my upcoming trips"));
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(post).toHaveBeenCalled());
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/gateway/real/list", { app: "limited", caller: "traveller" }));
     post.mockResolvedValueOnce({ ok: true, status: 200, data: { hops: DENY_HOPS, run: { id: "call-real" }, trace: { source: "real" } } });
     fireEvent.change(screen.getByRole("combobox", { name: "Category" }), { target: { value: "Try a case that stops" } });
     fireEvent.click(presetButton("hidden"));
     await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue("export every booking on file"));
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(screen.getByTestId("composer-send")).toHaveAttribute("aria-disabled", "true"));
-    expect(screen.getByRole("dialog", { name: "Confirm the Real tools/call" })).toHaveTextContent("runs with no arguments if the gateway allows it");
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("dialog", { name: "Confirm the Real tools/call" })).toHaveTextContent("runs with no arguments if the gateway allows it");
+    expect(post).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Confirm the Real tools/call" })).toBeNull());
     fireEvent.click(within(screen.getByTestId("test-shell-controls")).getByRole("button", { name: "Show details" }));
-    await waitFor(() => expect(screen.getByTestId("ro-wrap")).toBeInTheDocument());
-    expect(screen.queryByTestId("ro-no-run")).toBeNull();
-    expect(screen.getByTestId("agent-status")).toHaveTextContent("Done");
+    await waitFor(() => expect(screen.getByTestId("ro-no-run")).toHaveTextContent("no request began and no run was recorded"));
+    expect(screen.getByTestId("agent-status")).toHaveTextContent("Ready");
     expect(screen.getByTestId("composer-input")).toHaveValue("export every booking on file");
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).not.toHaveBeenCalled();
     fireEvent.click(within(screen.getByTestId("test-shell-controls")).getByRole("button", { name: "Console view" }));
     fireEvent.submit(screen.getByRole("button", { name: "Send" }).closest("form"));
     expect(await screen.findByRole("dialog", { name: "Confirm the Real tools/call" })).toBeInTheDocument();
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).not.toHaveBeenCalled();
     fireEvent.keyDown(document.querySelector('[role="dialog"]'), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Confirm the Real tools/call" })).toBeNull());
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: "Send Real tools/call" }));
-    await waitFor(() => expect(post).toHaveBeenLastCalledWith("/api/gateway/real/call", { app: "limited", caller: "traveller", tool: "flights__export_all_bookings", confirm: true }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(post).toHaveBeenLastCalledWith("/api/gateway/real/call", { app: "limited", caller: "traveller", tool: "flights__export_all_bookings", confirm: true });
     expect(post).not.toHaveBeenCalledWith("/api/gateway/call", expect.anything());
   });
 
-  test.each([
-    ["book", "flights__book_flight"], ["status", "status__flight_status"],
-  ])("every Real tools/call needs confirmation, including %s", async (preset, tool) => {
+  test.each(["book", "status"])("Real refuses the %s use case locally: no confirmation and no gateway request", async (preset) => {
     vi.mocked(get).mockResolvedValueOnce({ ok: true, status: 200, data: { available: true, apps: ["limited"], callers: [{ id: "traveller" }] } });
     render(<ExternalShell mode="real" />);
     await waitFor(() => expect(get).toHaveBeenCalledWith("/api/gateway/real"));
     fireEvent.click(presetButton(preset));
+    await waitFor(() => expect(screen.getByTestId("composer-input")).not.toHaveValue(""));
     fireEvent.click(screen.getByTestId("composer-send"));
-    const dialog = await screen.findByRole("dialog", { name: "Confirm the Real tools/call" });
-    expect(dialog).toHaveTextContent(tool);
+    expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent("Real supports only the explicitly confirmed flights__export_all_bookings call with no arguments. Switch to Mock for this use case.");
+    expect(screen.queryByRole("dialog", { name: "Confirm the Real tools/call" })).toBeNull();
     expect(post).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Confirm the Real tools/call" })).toBeNull());
-    await act(async () => {});
-    expect(post).not.toHaveBeenCalled();
-    expect(screen.getByTestId("starters")).toBeInTheDocument();
-    expect(screen.getByTestId("composer-send")).not.toHaveAttribute("aria-disabled", "true");
     fireEvent.click(within(screen.getByTestId("test-shell-controls")).getByRole("button", { name: "Show details" }));
-    await waitFor(() => expect(screen.getByTestId("ro-no-run")).toHaveTextContent("not confirmed"));
+    await waitFor(() => expect(screen.getByTestId("ro-no-run")).toHaveTextContent("Real supports only the explicitly confirmed flights__export_all_bookings call"));
   });
 
-  test("cancelling a retried Real confirmation preserves the prior listed-call ERROR evidence", async () => {
+  test("the prior export's evidence remains after cancelling a retried confirmation", async () => {
+
     vi.mocked(get).mockImplementation(async (url) => url === "/api/gateway/real"
       ? { ok: true, status: 200, data: { available: true, apps: ["full"], callers: [{ id: "traveller" }] } }
       : { ok: true, status: 200, data: { record: { layers: [] }, partial: true, notes: ["The tools/call was not sent."] } });
     const trace = { source: "real", request: { body: { method: "tools/list" } }, response: { status: 200 }, decisions: [] };
-    const stoppedCall = { outcome: "ERROR", message: "The tools/call was not sent: the requested name was in the caller's listing." };
-    post.mockResolvedValueOnce({ ok: false, status: 409, data: { error: "listed_tool", listTrace: trace, listHops: OK_HOPS, stoppedCall, run: { id: "call-listed-retained" } } });
+    const stoppedCall = { outcome: "ERROR", message: "The gateway reported an error for the confirmed export call." };
+    post.mockResolvedValueOnce({ ok: true, status: 200, data: { trace, hops: OK_HOPS, stoppedCall, run: { id: "call-listed-retained" } } });
     render(<ExternalShell mode="real" />);
     await waitFor(() => expect(get).toHaveBeenCalledWith("/api/gateway/real"));
-    fireEvent.click(presetButton("book"));
+    fireEvent.click(presetButton("hidden"));
     fireEvent.click(screen.getByTestId("composer-send"));
     fireEvent.click(await screen.findByRole("button", { name: "Send Real tools/call" }));
-    expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent(/was not sent/);
+    expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent(stoppedCall.message);
     fireEvent.click(within(screen.getByTestId("test-shell-controls")).getByRole("button", { name: "Show details" }));
     expect(screen.getByTestId("verdict-banner")).toHaveTextContent("ERROR");
     expect(screen.getByTestId("gateway-trace")).toHaveTextContent(/tools\/list/);
@@ -257,7 +260,7 @@ describe("Agent run tab", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Confirm the Real tools/call" })).toBeNull());
     expect(post).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("composer-input")).toHaveValue("export every booking on file");
-    expect(screen.getByTestId("console-refusal")).toHaveTextContent("Stopped at the tools/call: The tools/call was not sent: the requested name was in the caller's listing.");
+    expect(screen.getByTestId("console-refusal")).toHaveTextContent(`Stopped at the tools/call: ${stoppedCall.message}`);
     expect(screen.getByTestId("console-progress-status")).toHaveAttribute("data-state", "error");
     fireEvent.click(within(screen.getByTestId("test-shell-controls")).getByRole("button", { name: "Show details" }));
     await waitFor(() => expect(screen.getByTestId("verdict-banner")).toHaveTextContent("ERROR"));
@@ -266,9 +269,8 @@ describe("Agent run tab", () => {
     expect(screen.queryByTestId("ro-no-run")).toBeNull();
   });
 
-  test("Cancelling settles the pending confirmation and permits the next submission", async () => {
+  test("Cancelling settles the pending confirmation and permits a locally refused submission", async () => {
     vi.mocked(get).mockResolvedValueOnce({ ok: true, status: 200, data: { available: true, apps: ["limited"], callers: [{ id: "traveller" }] } });
-    post.mockResolvedValueOnce({ ok: true, status: 200, data: { hops: OK_HOPS, run: { id: "list-after-confirm-reset" }, trace: { source: "real" } } });
     render(<ExternalShell mode="real" />);
     await waitFor(() => expect(get).toHaveBeenCalledWith("/api/gateway/real"));
     fireEvent.click(presetButton("hidden"));
@@ -281,15 +283,15 @@ describe("Agent run tab", () => {
     await act(async () => {});
     fireEvent.click(presetButton("trips"));
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/gateway/real/list", { app: "limited", caller: "traveller" }));
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent("Real supports only the explicitly confirmed flights__export_all_bookings call");
+    expect(post).not.toHaveBeenCalled();
   });
 
   test("the header Reset event cancels a pending Real confirmation and clears only Reset's state", async () => {
     vi.mocked(get).mockResolvedValueOnce({ ok: true, status: 200, data: { available: true, apps: ["limited"], callers: [{ id: "traveller" }] } });
     render(<ExternalShell mode="real" />);
     await waitFor(() => expect(get).toHaveBeenCalledWith("/api/gateway/real"));
-    fireEvent.click(presetButton("book"));
+    fireEvent.click(presetButton("hidden"));
     fireEvent.click(screen.getByTestId("composer-send"));
     expect(await screen.findByRole("dialog", { name: "Confirm the Real tools/call" })).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
@@ -310,23 +312,24 @@ describe("Agent run tab", () => {
     vi.mocked(get).mockResolvedValueOnce({ ok: true, status: 200, data: { available: false, problem: "Real needs OBSRUN_GW_URL" } });
     render(<ExternalShell mode="real" />);
     await waitFor(() => expect(get).toHaveBeenCalledWith("/api/gateway/real"));
-    fireEvent.click(presetButton("trips"));
-    await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue("show my upcoming trips"));
+    fireEvent.click(presetButton("hidden"));
+    await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue("export every booking on file"));
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent("Real needs OBSRUN_GW_URL");
     expect(post).not.toHaveBeenCalledWith("/api/gateway/call", expect.anything());
   });
 
-  test("a failing loopback Real listing keeps its own refusal", async () => {
+  test("a failing loopback Real export keeps its own refusal", async () => {
     vi.mocked(get).mockResolvedValueOnce({ ok: true, status: 200, data: { available: true, apps: ["limited"], callers: [{ id: "traveller" }] } });
-    post.mockResolvedValueOnce({ ok: true, status: 200, data: { ok: false, refusal: { message: "loopback gateway refused the listing" } } });
+    post.mockResolvedValueOnce({ ok: true, status: 200, data: { ok: false, refusal: { message: "loopback gateway refused the export" } } });
     render(<ExternalShell mode="real" />);
     await waitFor(() => expect(get).toHaveBeenCalledWith("/api/gateway/real"));
-    fireEvent.click(presetButton("trips"));
-    await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue("show my upcoming trips"));
+    fireEvent.click(presetButton("hidden"));
+    await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue("export every booking on file"));
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Send Real tools/call" }));
     await waitFor(() => expect(post).toHaveBeenCalled());
-    expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent("loopback gateway refused the listing");
+    expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent("loopback gateway refused the export");
     expect(post).not.toHaveBeenCalledWith("/api/gateway/call", expect.anything());
   });
 
@@ -356,12 +359,15 @@ describe("Agent run tab", () => {
     await waitFor(() => {
       expect(screen.getByTestId("console-progress-status")).toHaveAttribute("data-state", "refused");
       const shownEdges = JSON.parse(screen.getByTestId("console-edges").getAttribute("data-edges"));
-      expect(shownEdges.find((edge) => edge.id === "refusal-answer")?.className).not.toContain("tp-edge--future");
+      expect(shownEdges.find((edge) => edge.id === "refusal-answer")?.markerEnd?.color).not.toBe("var(--console-unused-edge)");
     });
     const edges = JSON.parse(screen.getByTestId("console-edges").getAttribute("data-edges"));
     expect(edges.find((edge) => edge.id === "refusal-answer")).toMatchObject({ source: "gateway", target: "agent" });
-    expect(edges.find((edge) => edge.id === "refusal-answer").className).not.toContain("tp-edge--future");
-    expect(edges.find((edge) => edge.id === "h4").className).toContain("tp-edge--future");
+    expect(edges.find((edge) => edge.id === "refusal-answer")?.markerEnd?.color).not.toBe("var(--console-unused-edge)");
+    // h4 is agent → browser, so it cannot carry the actual gateway → agent refusal.
+    // The numbered mismatch stays neutral; the anonymous matching route holds that deny hop.
+    expect(edges.find((edge) => edge.source === "agent" && edge.target === "browser" && edge.id.startsWith("hdefault-")).className).toContain("tp-edge--future");
+    expect(edges.find((edge) => edge.id === "refusal-answer").className).toContain("tp-edge--deny");
     expect(new Set(edges.map((edge) => edge.id)).size).toBe(edges.length);
   });
 
@@ -393,7 +399,7 @@ describe("Agent run tab", () => {
     // Used records an attempted Send, not a successful outcome. The restored failed draft
     // stays selected until the visitor edits it (Console UI spec criterion 1).
     expect(presetButton("trips")).toHaveAttribute("aria-pressed", "true");
-    expect(presetButton("trips")).toHaveAttribute("title", "Already used — fill the composer again");
+    expect(presetButton("trips")).toHaveAttribute("title", "Already used — run again");
     expect(presetButton("trips")).toHaveAccessibleName("show my upcoming trips (used)");
     fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "book a business seat to Denver for $380" } });
     expect(presetButton("trips")).toHaveAttribute("aria-pressed", "false");
@@ -514,7 +520,8 @@ describe("Agent run tab", () => {
     post.mockResolvedValueOnce({ ok: false, status: 409, data: { error: "listed_tool", listTrace: trace, listHops, stoppedCall, run: { id: "call-listed-error" } } });
     render(<ReplayShell mode="real" />);
     await waitFor(() => expect(get).toHaveBeenCalledWith("/api/gateway/real"));
-    fireEvent.click(presetButton("book"));
+    fireEvent.click(presetButton("hidden"));
+    await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue("export every booking on file"));
     fireEvent.click(screen.getByTestId("composer-send"));
     fireEvent.click(await screen.findByRole("button", { name: "Send Real tools/call" }));
     expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent(/was not sent/);
@@ -531,7 +538,8 @@ describe("Agent run tab", () => {
     post.mockResolvedValueOnce({ ok: false, status: 409, data: { error: "listed_tool", listTrace: trace, listHops: OK_HOPS, stoppedCall: { outcome: "ERROR", message: "The tools/call was not sent." }, run: { id: "call-listed-old" } } });
     render(<ExternalShell mode="real" />);
     await waitFor(() => expect(get).toHaveBeenCalledWith("/api/gateway/real"));
-    fireEvent.click(presetButton("book"));
+    fireEvent.click(presetButton("hidden"));
+    await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue("export every booking on file"));
     fireEvent.click(screen.getByTestId("composer-send"));
     fireEvent.click(await screen.findByRole("button", { name: "Send Real tools/call" }));
     expect(await screen.findByTestId("turn-answer-text")).toHaveTextContent(/was not sent/);
@@ -549,16 +557,19 @@ describe("Agent run tab", () => {
     expect(screen.getByTestId("verdict-banner")).toHaveTextContent("REFUSED");
   });
 
-  test("Real prompts wait for the settings request instead of claiming Real is unconfigured", async () => {
+  test("a Real export waits for settings before confirmation instead of claiming Real is unconfigured", async () => {
     const settings = deferred();
     vi.mocked(get).mockReturnValueOnce(settings.promise);
     post.mockResolvedValueOnce({ ok: true, status: 200, data: { hops: OK_HOPS, run: { id: "real-after-settings" }, trace: { source: "real" } } });
     render(<ExternalShell mode="real" />);
-    fireEvent.click(presetButton("trips"));
+    fireEvent.click(presetButton("hidden"));
+    await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue("export every booking on file"));
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(post).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog", { name: "Confirm the Real tools/call" })).toBeNull();
     await act(async () => settings.resolve({ ok: true, status: 200, data: { available: true, apps: ["limited"], callers: [{ id: "traveller" }] } }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/gateway/real/list", { app: "limited", caller: "traveller" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Send Real tools/call" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/gateway/real/call", { app: "limited", caller: "traveller", tool: "flights__export_all_bookings", confirm: true }));
   });
 
   test("the evidence column gets the run's hops and the save/replay state", async () => {

@@ -56,6 +56,8 @@
   --ok-bg: color-mix(in srgb, var(--status-ok) 8%, var(--surface));       /* NEW allow tint; ok text 4.8:1 */
   --warn-bg: var(--surface-2);       /* NEW wait state (owner 2026-11-29, option A): the column's own surface; the 1px --status-warn edge carries it */
   --info-bg: color-mix(in srgb, var(--status-info) 10%, var(--surface));  /* NEW info tint */
+  --selected-prompt-bg: var(--info-bg);                 /* selected Console Preset Prompt: light blue/lavender, never the red denial fill */
+  --selected-prompt-border: var(--status-info);          /* selected Prompt edge and left indicator */
   --deny-bg: var(--accent-soft);     /* NEW deny tint: a red mixed into navy turns violet (no-purple rule), so deny keeps the maroon */
   --shell-edge: transparent;         /* NEW: 1px line under the navy shell bar; dark lifts it so the bar separates from the navy page */
   --node-rest: transparent;          /* NEW: resting 1px ring on navy diagram boxes; dark lifts it */
@@ -106,6 +108,8 @@
     --ok-bg: color-mix(in srgb, var(--status-ok) 18%, var(--surface-2));    /* NEW: ok 5.3, body 7.4 */
     --warn-bg: var(--surface-2);       /* NEW option A: navy card, amber edge; amber 7.6, text 13.9, muted 6.4 */
     --info-bg: color-mix(in srgb, var(--status-info) 18%, var(--surface-2)); /* NEW: status 5.0, body 7.5 */
+    --selected-prompt-bg: var(--info-bg);
+    --selected-prompt-border: var(--status-info);
     --deny-bg: var(--accent-soft);     /* NEW: danger-text 8.7, body 12.7 */
     --shell-edge: color-mix(in srgb, var(--on-box) 18%, transparent);   /* NEW */
     --node-rest: color-mix(in srgb, var(--on-box) 26%, transparent);    /* NEW */
@@ -138,6 +142,8 @@
   --ok-bg: color-mix(in srgb, var(--status-ok) 18%, var(--surface-2));    /* NEW: ok 5.3, body 7.4 */
   --warn-bg: var(--surface-2);       /* NEW option A: navy card, amber edge; amber 7.6, text 13.9, muted 6.4 */
   --info-bg: color-mix(in srgb, var(--status-info) 18%, var(--surface-2)); /* NEW: status 5.0, body 7.5 */
+  --selected-prompt-bg: var(--info-bg);
+  --selected-prompt-border: var(--status-info);
   --deny-bg: var(--accent-soft);     /* NEW: danger-text 8.7, body 12.7 */
   --shell-edge: color-mix(in srgb, var(--on-box) 18%, transparent);   /* NEW */
   --node-rest: color-mix(in srgb, var(--on-box) 26%, transparent);    /* NEW */

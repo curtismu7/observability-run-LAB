@@ -36,7 +36,7 @@ describe("Stories page and presenter mode", () => {
     expect(screen.getByTestId("present-count")).toHaveTextContent("Step 1 of 6");
     await act(async () => { fireEvent.keyDown(window, { key: "ArrowRight" }); });
     expect(screen.getByTestId("present-count")).toHaveTextContent("Step 2 of 6");
-    expect(screen.getByRole("button", { name: /^2\s*Fill a traveller request, then Send/ })).toHaveAttribute("aria-current", "step");
+    expect(screen.getByRole("button", { name: /^2\s*Watch a preset fill and send/ })).toHaveAttribute("aria-current", "step");
     await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
     expect(screen.queryByRole("toolbar")).toBeNull();
     expect(document.documentElement.dataset.present).toBeUndefined();

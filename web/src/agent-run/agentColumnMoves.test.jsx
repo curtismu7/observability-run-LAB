@@ -2,7 +2,7 @@
 // opened in its own window, with a visible way back. Written before the code (Tier 2). Layout itself (no sideways scroll at
 // 1600/1280/900/768/375, 200% text, the slot's dashed look) is checked in a real browser, not in jsdom.
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
+import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import AgentColumn from "./AgentColumn";
 import AgentRunLayout, { useAgentFold } from "./AgentRunLayout";
@@ -57,19 +57,32 @@ const work = () => screen.getByTestId("agent-run");
 const agentW = () => work().style.getPropertyValue("--agent-w");
 const sep = () => screen.getByRole("separator", { name: /agent column width/i });
 
-function Lab({ turns: start = [], beat, status, onSubmit = () => {}, labId, extra = {} }) {
+function Lab({ turns: start = [], beat, status, onSubmit = () => {}, labId, noEvidence = false, extra = {} }) {
   const [turns, setTurns] = useState(start);
   return (
     <AgentRunLayout labId={labId} onStartOver={() => setTurns([])}
       agent={<AgentColumn agent={agent} status={status} beat={beat} turns={turns} starter={{ title: "Hi", blurb: "Ask me" }}
         composer={{ kind: "chat", onSubmit: (t) => { onSubmit(t); setTurns((x) => [...x, { id: x.length + 1, you: t, text: `Done: ${t}` }]); } }} {...extra} />}
-      evidence={ev(status === "held" ? [H(1, { verdict: "held" })] : [])} />
+      evidence={noEvidence ? null : ev(status === "held" ? [H(1, { verdict: "held" })] : [])} />
   );
 }
 
 describe("opens docked", () => {
-  test("every visit opens docked with float, own window and fold in the header, and a resize bar", () => {
+  test("development StrictMode keeps the agent host attached and removes it on real unmount", () => {
+    const view = render(<StrictMode><Lab /></StrictMode>);
+    const host = document.querySelector(".agentcol-host");
+    expect(host?.parentNode).toHaveClass("agentcol-home");
+    expect(screen.getByTestId("agent-column")).toBeVisible();
+    expect(document.querySelectorAll(".agentcol-host")).toHaveLength(1);
+    view.unmount();
+    expect(document.querySelector(".agentcol-host")).toBeNull();
+  });
+
+  test("every visit opens docked at one third of the usable width, with float, own window, fold and a resize bar", () => {
     render(<Lab />);
+    expect(agentW()).toBe("529px");
+    expect(work()).toHaveAttribute("data-agent-sized");
+    expect(sep()).toHaveAttribute("aria-valuenow", "529");
     expect(screen.getByTestId("agent-column")).not.toHaveClass("agentcol--floating");
     expect(screen.getByRole("button", { name: "Float the agent over the page" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open the agent in its own window" })).toBeInTheDocument();
@@ -80,6 +93,14 @@ describe("opens docked", () => {
     expect(sep()).toHaveAttribute("aria-valuenow");
     expect(sep().getAttribute("aria-valuetext")).toMatch(/pixels wide/);
   });
+  test("an agent-only docked page grows naturally and hides the column resizer", () => {
+    render(<Lab noEvidence />);
+    expect(work()).not.toHaveClass("agent-run--two-column");
+    expect(work()).not.toHaveAttribute("data-agent-sized");
+    expect(agentW()).toBe("");
+    expect(screen.getByTestId("agent-split")).toHaveAttribute("hidden");
+  });
+
   test("floating is never restored on load, but its last place is kept for the next float", () => {
     localStorage.setItem("agent-run.float:/lab/", JSON.stringify({ x: 300, y: 200, w: 400, h: 500 }));
     render(<Lab labId="/lab/" />);
@@ -109,14 +130,14 @@ describe("resize", () => {
     fireEvent.keyDown(s, { key: "End" });
     expect(agentW()).toBe("760px");
     fireEvent.keyDown(s, { key: "Enter" });
-    expect(agentW()).toBe("");
-    expect(work()).not.toHaveAttribute("data-agent-sized");
+    expect(agentW()).toBe("529px");
+    expect(work()).toHaveAttribute("data-agent-sized");
   });
   test("after Enter or a double click resets the width, the separator reports the column's real width (mock v2 acceptance, 2026-12-06)", () => {
-    // the column is as wide as the page draws it: its --agent-w when one is set, else the shared default (471 at this size)
+    // the column is as wide as the page draws it: its --agent-w when one is set, else the shared default (529 at this size)
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function box() {
       if (this.dataset?.testid !== "agent-column") return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
-      const w = parseInt(this.closest(".work")?.style.getPropertyValue("--agent-w"), 10) || 471;
+      const w = parseInt(this.closest(".work")?.style.getPropertyValue("--agent-w"), 10) || 529;
       return { left: 0, top: 0, right: w, bottom: 700, width: w, height: 700, x: 0, y: 0 };
     });
     render(<Lab />);
@@ -124,19 +145,45 @@ describe("resize", () => {
     fireEvent.keyDown(s, { key: "End" });
     expect(s).toHaveAttribute("aria-valuenow", "760");
     fireEvent.keyDown(s, { key: "Enter" });
-    expect(s).toHaveAttribute("aria-valuenow", "471");
-    expect(s.getAttribute("aria-valuetext")).toBe("471 pixels wide");
+    expect(s).toHaveAttribute("aria-valuenow", "529");
+    expect(s.getAttribute("aria-valuetext")).toBe("529 pixels wide");
     fireEvent.keyDown(s, { key: "Home" });
     expect(s).toHaveAttribute("aria-valuenow", "320");
     fireEvent.doubleClick(s);
-    expect(s).toHaveAttribute("aria-valuenow", "471");
-    expect(s.getAttribute("aria-valuetext")).toBe("471 pixels wide");
+    expect(s).toHaveAttribute("aria-valuenow", "529");
+    expect(s.getAttribute("aria-valuetext")).toBe("529 pixels wide");
+  });
+
+  test("a padded work area still uses its content width for the ratio", () => {
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el) => ({
+      paddingLeft: el.style.padding ? "64px" : "0px",
+      paddingRight: el.style.padding ? "64px" : "0px",
+    }));
+    render(<Lab />);
+    work().style.padding = "0 64px";
+    act(() => { window.dispatchEvent(new Event("resize")); });
+    expect(agentW()).toBe("487px"); // (1600 - 128 padding) / 3 - one third of the 12px gap
   });
   test("a double click restores the default width", () => {
     render(<Lab />);
     fireEvent.keyDown(sep(), { key: "Home" });
     fireEvent.doubleClick(sep());
-    expect(agentW()).toBe("");
+    expect(agentW()).toBe("529px");
+  });
+  test("the default follows the content width, not viewport width, and preserves manual widths", () => {
+    workW = 900;
+    render(<Lab labId="/ratio/" />);
+    expect(agentW()).toBe("320px");
+    workW = 1468;
+    act(() => { window.dispatchEvent(new Event("resize")); });
+    expect(agentW()).toBe("485px");
+    fireEvent.keyDown(sep(), { key: "ArrowLeft" });
+    expect(agentW()).toBe("461px");
+    workW = 1268;
+    act(() => { window.dispatchEvent(new Event("resize")); });
+    expect(agentW()).toBe("461px"); // the visitor's width wins over the new ratio
+    fireEvent.keyDown(sep(), { key: "Enter" });
+    expect(agentW()).toBe("419px");
   });
   test("drag sets the width, and it is remembered per lab", () => {
     const { unmount } = render(<Lab labId="/a/" />);
@@ -150,7 +197,7 @@ describe("resize", () => {
     expect(agentW()).toBe("380px");
     cleanup();
     render(<Lab labId="/b/" />);
-    expect(agentW()).toBe("");
+    expect(agentW()).toBe("529px");
   });
   test("re-clamped on every resize: a saved 760px at a 900px window leaves the evidence 380px, and comes back on a wider page", () => {
     localStorage.setItem("agent-run.width:/lab/", "760");
@@ -381,6 +428,9 @@ describe("own window", () => {
     const note = screen.getByTestId("agent-place-note");
     expect(note).toHaveAttribute("role", "status");
     expect(note).toHaveTextContent(/allow pop-ups/i);
+    // A desktop failure notice owns a full row rather than squeezing Agent and Evidence sideways.
+    expect(note).toHaveClass("agentcol-note");
+    expect(work()).toHaveClass("agent-run--two-column");
     await act(() => new Promise((r) => setTimeout(r, 300)));
     expect(screen.getByTestId("agent-place-note")).toHaveTextContent(/allow pop-ups/i);
     fireEvent.click(screen.getByRole("button", { name: "Float the agent over the page" }));
@@ -480,7 +530,7 @@ describe("Story and takes", () => {
     fireEvent.click(screen.getByRole("button", { name: "Float the agent over the page" }));
     story(true);
     expect(screen.getByTestId("agent-column")).not.toHaveClass("agentcol--floating");
-    expect(agentW()).toBe("");
+    expect(agentW()).toBe("529px"); // default ratio, not the remembered 600px
     expect(screen.getByRole("button", { name: "Float the agent over the page" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "Open the agent in its own window" })).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(screen.getByRole("button", { name: "Float the agent over the page" }));
@@ -509,7 +559,7 @@ describe("Story and takes", () => {
     fireEvent.click(screen.getByRole("button", { name: "Float the agent over the page" }));
     take(true);
     expect(screen.getByTestId("agent-column")).not.toHaveClass("agentcol--floating");
-    expect(agentW()).toBe("");
+    expect(agentW()).toBe("529px"); // a take uses the default ratio too
     expect(screen.getByRole("button", { name: "Open the agent in its own window" })).toHaveAttribute("aria-disabled", "true");
     take(false);
     expect(agentW()).toBe("600px");
@@ -534,6 +584,9 @@ describe("narrow screens (under 900px)", () => {
     expect(screen.queryByRole("button", { name: "Float the agent over the page" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open the agent in its own window" })).toBeNull();
     expect(screen.queryByRole("separator")).toBeNull();
+    expect(agentW()).toBe("");
+    expect(work()).not.toHaveClass("agent-run--two-column");
+    expect(work()).not.toHaveAttribute("data-agent-sized");
     ptr(screen.getByTestId("agent-head"), "pointerdown", { clientX: 10, clientY: 10 });
     ptr(window, "pointermove", { clientX: 200, clientY: 200 });
     expect(screen.getByTestId("agent-column")).not.toHaveClass("agentcol--floating");

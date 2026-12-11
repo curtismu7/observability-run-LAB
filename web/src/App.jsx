@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import ShelfLink from "./components/ShelfLink.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
 import { get, post } from "./lib/api.js";
-import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
+import { applyFontSize } from "./top-menu/TopMenu.jsx";
+import ShellBar from "./top-menu/ShellBar.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
 import { pageTalkSteps } from "./talk-track/StoryPanel";
 import Stories from "./pages/Stories.jsx";
@@ -59,49 +60,38 @@ function Shell() {
   useEffect(() => { document.title = `${PAGES.find(([id]) => id === page)?.[1] || "Observability run"} · Ping Air observability run lab`; }, [page]);
 
   const source = modeInfo?.source || "mock";
-  const onConsoleViewChange = useCallback((view, extra) => { setConsoleControls(extra); }, []);
+  const labControls = <><span className={`top-menu__badge shell-badge${source === "real" ? " shell-badge--real" : ""}`} data-testid="mode-badge">{source === "real" ? "Real" : "Mock"}</span><ShelfLink /><VerifyMark id="observability-run-lab" /></>;
+  const onConsoleViewChange = useCallback((_view, extra) => { setConsoleControls(extra); }, []);
   const reset = useCallback(() => {
+    // Console invokes this gateway prerequisite before its deny/clear transaction and
+    // suppresses TopMenu's fallback, so both parts run once per click on Console.
+    if (page === "agent" && consoleControls?.onReset) return consoleControls.onReset();
     gw.reset();
-    // TopMenu dispatches Start over for both desktop and phone Reset. The mounted
-    // Console keeps publishing its destination controls; clearing them here removes
-    // the only way to switch views, with no dependency change to publish them again.
-  }, [gw.reset]);
+    return undefined;
+  }, [gw.reset, page, consoleControls]);
   return (
     <>
       <a className="skip" href={page === "agent" ? "#agent-page" : "#main"} onClick={(e) => { e.preventDefault(); document.getElementById(page === "agent" ? "agent-page" : "main")?.focus(); }}>Skip to content</a>
-      <header className="shell-bar">
-        <span className="shell-brand">
-          <span className="shell-logo" aria-hidden="true">PA</span>
-          <h1>{customer.name ? `${customer.name} observability run lab` : "Ping Air observability run lab"}</h1>
-          <span className={`shell-badge${source === "real" ? " shell-badge--real" : ""}`} data-testid="mode-badge">{source === "real" ? "Real" : "Mock"}</span>
-        </span>
-        <nav className="shell-nav" aria-label="Pages">
-          {PAGES.map(([id, label]) => (
-            <a key={id} href={`#${id}`} aria-current={page === id ? "page" : undefined} onClick={(e) => { e.preventDefault(); setPage(id); }}>{label}</a>
-          ))}
-        </nav>
-        <TopMenu
-          mode={{ value: source === "real" ? "real" : "mock", onChange: chooseMode, realAvailable: modeInfo?.realAvailable !== false, realHint: modeInfo?.realReason || undefined }}
-          theme={{ value: theme === "system" ? "auto" : theme, onChange: (t) => setTheme(t === "auto" ? "system" : t) }}
-          fontSize={{ value: fontStep, onChange: setFontStep }}
-          present={{ active: Boolean(present?.present), onToggle: () => present?.set(!present?.present), label: "Present" }}
-          talkTrack={{ active: talkOpen, onToggle: () => setTalkOpen((v) => !v) }}
-          help={{ href: "https://github.com/curtismu7/observability-run-LAB#readme" }}
-          version={modeInfo?.version || null}
-          onReset={reset}
-          extra={page === "agent" ? consoleControls : undefined}
-        >
-          <ShelfLink />
-          <VerifyMark id="observability-run-lab" />
-        </TopMenu>
-      </header>
+      <ShellBar
+        brand={page === "agent" ? { href: "#agent", logo: { src: "./branding/ping-identity.svg", alt: `${customer.name || "Ping Air"} observability run lab`, width: 138, height: 24 } } : { mark: "PA", name: `${customer.name || "Ping Air"} observability run lab`, href: "#agent" }}
+        nav={{ items: PAGES.map(([id, label]) => ({ id, label })), current: page, onSelect: setPage }}
+        mode={{ value: source === "real" ? "real" : "mock", onChange: chooseMode, realAvailable: modeInfo?.realAvailable !== false, realHint: modeInfo?.realReason || undefined }}
+        theme={{ value: theme === "system" ? "auto" : theme, onChange: (t) => setTheme(t === "auto" ? "system" : t) }}
+        fontSize={{ value: fontStep, onChange: setFontStep }}
+        present={{ active: Boolean(present?.present), onToggle: () => present?.set(!present?.present), label: "Present" }}
+        talkTrack={{ active: talkOpen, onToggle: () => setTalkOpen((v) => !v) }}
+        help={{ href: "https://github.com/curtismu7/observability-run-LAB#readme" }}
+        version={modeInfo?.version || null}
+        onReset={reset}
+        extra={{ node: <>{labControls}{consoleControls?.node}</>, sheet: <>{labControls}{consoleControls?.sheet}</> }}
+      />
       <ModeModal mode={source === "real" ? "real" : "mock"} lines={MODE_LINES} storageKey="observability-run-mode" />
       {page === "agent" ? <>
-        <div id="agent-page" className="page" tabIndex={-1}>
+        <div id="agent-page" className="page console-host--console" tabIndex={-1}>
           <ReleaseBanner source={source} />
           {modeNote && <p className="notice" role="status" data-testid="mode-note">{modeNote}</p>}
           <PresentBar />
-          <AgentRunTab mode={source} onViewChange={onConsoleViewChange} />
+          <AgentRunTab mode={source} onViewChange={onConsoleViewChange} beforeConsoleReset={gw.reset} />
         </div>
       </> : <main className="page" id="main" tabIndex={-1}>
         <ReleaseBanner source={source} />

@@ -1,5 +1,32 @@
-import { describe, expect, it } from "vitest";
-import { ALIAS, allQualified, granted, renameAlias, setMember, toggleCap, toggleGrant, toggleLinked, togglePolicy, toggleToolFilter } from "../gateway.js";
+import { describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { ALIAS, allQualified, granted, renameAlias, setMember, toggleCap, toggleGrant, toggleLinked, togglePolicy, toggleToolFilter, useGateway } from "../gateway.js";
+import { get } from "../api.js";
+
+vi.mock("../api.js", () => ({ get: vi.fn() }));
+
+const config = { config: { version: "new", members: [] }, claim: null, tags: null, provenance: null };
+describe("Reset's gateway prerequisite", () => {
+  it("resolves true only after replacing the configuration with the fetched default", async () => {
+    get.mockResolvedValue({ ok: true, status: 200, data: config });
+    const { result } = renderHook(() => useGateway());
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    await act(async () => { await expect(result.current.reset()).resolves.toBe(true); });
+    expect(result.current.state.config).toEqual(config.config);
+  });
+  it.each([
+    ["non-OK", { ok: false, status: 503, data: { message: "default unavailable" } }],
+    ["rejection", new Error("default unreachable")],
+  ])("returns false on a %s load without clearing the current configuration", async (_kind, failure) => {
+    get.mockResolvedValueOnce({ ok: true, status: 200, data: { ...config, config: { version: "current", members: [] } } });
+    const { result } = renderHook(() => useGateway());
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    if (failure instanceof Error) get.mockRejectedValueOnce(failure); else get.mockResolvedValueOnce(failure);
+    await act(async () => { await expect(result.current.reset()).resolves.toBe(false); });
+    expect(result.current.state.config.version).toBe("current");
+    expect(result.current.error).toBeTruthy();
+  });
+});
 
 const cfg = () => ({
   callers: [{ id: "a", label: "A" }, { id: "b", label: "B" }],

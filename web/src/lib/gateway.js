@@ -61,9 +61,16 @@ export function useGateway() {
   const [state, setState] = useState(INITIAL);
   const [error, setError] = useState(null);
   const load = useCallback(async () => {
-    const r = await get("/api/gateway/default");
-    if (r.ok) { setState({ ...INITIAL, config: r.data.config, claim: r.data.claim, tags: r.data.tags, provenance: r.data.provenance }); setError(null); }
-    else setError(r.data?.message || `The simulated gateway did not load (${r.status}).`);
+    try {
+      const r = await get("/api/gateway/default");
+      if (!r.ok) { setError(r.data?.message || `The simulated gateway did not load (${r.status}).`); return false; }
+      setState({ ...INITIAL, config: r.data.config, claim: r.data.claim, tags: r.data.tags, provenance: r.data.provenance });
+      setError(null);
+      return true;
+    } catch {
+      setError("The simulated gateway default could not be loaded. The current configuration and conversation are unchanged.");
+      return false;
+    }
   }, []);
   useEffect(() => { load(); }, [load]);
   const patch = useCallback((p) => setState((s) => ({ ...s, ...p })), []);

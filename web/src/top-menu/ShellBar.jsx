@@ -7,7 +7,7 @@ import TopMenu from "./TopMenu.jsx";
  * collapses it in fixed steps (top-menu.css, `.shell-bar--std[data-fit]`). Every other prop goes to TopMenu.
  *
  *   brand  { mark, name, href?, logo? }   the logo mark (2 to 4 letters) and the lab's name; href defaults to "#".
- *          Console passes the official horizontal Ping Identity logo ({ src, alt, width?, height? }); logo is its light treatment.
+ *          Any view may pass a horizontal logo ({ src, alt, width?, height? }); Console reuses Details' caller-supplied brand.
  *   nav    { items: [{ id, label, href? }], current, onSelect(id) }   the lab's pages; omit for a one-page lab
  *
  * A lab never adds a control to the bar, never restyles it, and never edits this file: change it in shared/ and re-vendor.
