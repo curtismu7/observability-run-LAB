@@ -178,19 +178,21 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
       if (style.position === 'absolute' || style.display === 'none') return sum;
       return sum + child.getBoundingClientRect().height + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
     }, 0);
-    // Natural content must be captured before Conversation's flex allocation shrinks
-    // the dock. Otherwise each remeasure feeds a smaller height back into the next.
-    root.style.setProperty('--console-dock-height', `${height}px`);
     const starter = root.querySelector('.agentcol__scroll > .starters');
     const transcript = starter?.scrollHeight || 96;
     const headHeight = head?.getBoundingClientRect().height || 0;
     // Only explicit measured greeting content can use the 480px allowance; the
     // ordinary first browser fallback remains bounded at 320px.
     const greeting = Boolean(starter?.scrollHeight);
+    const chatHeight = stackedContentHeight(headHeight, height, transcript, greeting);
+    // Publish the clipped working height, not the overflowing dock's natural
+    // content. Its children scroll together; Send stays inside the Chat card.
+    const cappedDockHeight = Math.min(height, Math.max(0, chatHeight - headHeight - transcript));
+    root.style.setProperty('--console-dock-height', `${cappedDockHeight}px`);
     setChatTranscript(transcript);
     setStackedHeadHeight(headHeight);
-    setDockHeight(height);
-    setStackedChatHeight(stackedContentHeight(headHeight, height, transcript, greeting));
+    setDockHeight(cappedDockHeight);
+    setStackedChatHeight(chatHeight);
   }, [sizing.wide, agent]);
   useLayoutEffect(() => {
     measureStackedChat();
@@ -204,7 +206,13 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
       observer?.disconnect();
       starterObserver?.disconnect();
       observer = Observer ? new Observer(measureStackedChat) : null;
-      const dock = chat.current?.querySelector('.agentcol__dock');
+      const grid = chat.current;
+      const card = grid?.querySelector('.console-chat');
+      const dock = card?.querySelector('.agentcol__dock');
+      // The persistent agent arrives through AgentSlot's portal after this
+      // effect. Observe Chat as well as the current dock and its children; the
+      // subtree observer rebinds on insertion without timers or a second agent.
+      observer?.observe(card);
       if (dock) { observer?.observe(dock); for (const child of dock.children) observer?.observe(child); }
       const starter = chat.current?.querySelector('.agentcol__scroll > .starters');
       if (starter) starterObserver.observe(starter);
@@ -216,8 +224,8 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
       mutations?.disconnect();
       if (!chat.current) return;
       mutations?.observe(chat.current, { childList: true, subtree: true });
-      const dock = chat.current.querySelector('.agentcol__dock');
-      if (dock) mutations?.observe(dock, { childList: true });
+      const card = chat.current.querySelector('.console-chat');
+      if (card) mutations?.observe(card, { childList: true, subtree: true });
     };
     observeMutations();
     win.addEventListener('resize', measureStackedChat);
@@ -302,7 +310,6 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   // Until a run's first entry (or first token) is on screen, its panel shows the dancing Ping mark, so the visitor knows it is coming.
   const awaiting = !evidenceFailed && !held && Boolean(busy || presetPending || run?.live?.playing);
   const waiting = (label) => <div className="console-evidence-wait"><PingSpinner size={56} label={label} /></div>;
-  // Until a run's first entry (or first token) is on screen, its panel shows the dancing Ping mark, so the visitor knows it is coming.  const explain = typeof intro?.step === "function" ? intro.step : () => null;
   const hasDiagram = hops.length > 0 || Boolean(graph?.nodes?.length);
   const popToken = selectedToken && <TokensView shown={evidenceHops} selectedTokenId={selectedToken.id} onSelectToken={selectTokenId} selected={selectedToken.seen[0]?.n} onSelect={selectTokenStep} JsonView={run?.JsonView} expectAct={run?.expectAct} />;
   return (
@@ -319,7 +326,7 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
         </div>
         <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize; double-click for fitted height" onKeyDown={diagram.onKeyDown} onDoubleClick={diagram.onDoubleClick} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>
       </section>
-      <section className="console-grid console-card" ref={(node) => { sizing.grid.current = node; chat.current = node; }} style={{ gridTemplateColumns: sizing.wide ? sizing.template : undefined, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-fill-height": `${Math.min(900, Math.max(workspaceHeight, fill))}px`, "--console-chat-height": `${stackedChatHeight}px`, "--console-chat-floor": `${chatFloor}px` }} data-seven-tracks={sizing.wide ? "" : undefined} aria-label="Agent run console">
+      <section className="console-grid console-card" ref={(node) => { sizing.grid.current = node; chat.current = node; }} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-columns": sizing.template, "--console-trace-column": sizing.evidenceColumn, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-fill-height": `${Math.min(900, Math.max(workspaceHeight, fill))}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-chat-height": `${stackedChatHeight}px`, "--console-chat-floor": `${chatFloor}px` }} data-seven-tracks={sizing.wide ? "" : undefined} data-stacked={!sizing.wide ? "true" : undefined} aria-label="Agent run console">
         <section className="console-prompts console-side" aria-label="Preset prompts">
           <h2 className="console-label">Preset prompts</h2>
           {categories.length > 1 && <label className="console-category-select"><span className="console-label">Category</span><select aria-label="Category" value={category} onChange={(e) => setSelectedCategory(e.target.value)}>{categories.map((name) => <option value={name} key={name}>{name}</option>)}</select></label>}
